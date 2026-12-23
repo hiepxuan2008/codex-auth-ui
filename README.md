@@ -183,6 +183,16 @@ Verify with:
 codex exec "say hello"
 ```
 
+## macOS Menu Bar App
+
+See, switch, add, and delete accounts from the menu bar. Selecting an account closes ChatGPT and reopens it with that account. Build and install it from a checkout of this repository (requires Xcode):
+
+```shell
+macos/scripts/build-app.sh --install
+```
+
+See [the menu bar app documentation](./docs/menu-bar.md) for details.
+
 ## Build a GUI with JSON
 
 If you are building a GUI on top of the current `codex-auth` client, use the supported `--json` command variants to receive machine-readable results. See the [JSON API documentation](./docs/json-api.md) for supported commands and the compatibility contract.

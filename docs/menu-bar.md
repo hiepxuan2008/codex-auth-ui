@@ -1,0 +1,43 @@
+# macOS Menu Bar App
+
+`macos/` contains a native menu bar app built on the installed `codex-auth`
+command and its [JSON API](./json-api.md). It requires macOS 14 or later, and
+Xcode to build.
+
+```shell
+macos/scripts/build-app.sh            # build macos/build/Codex Accounts.app
+macos/scripts/build-app.sh --install  # also copy it to /Applications
+swift test --package-path macos       # run the tests
+```
+
+## Behavior
+
+- Opening the menu shows stored accounts first, then refreshes usage through the
+  API. Reopening it shortly afterwards reuses the previous result.
+- Selecting an account asks for confirmation when ChatGPT is running, waits for
+  ChatGPT to quit, switches the account, then opens ChatGPT again. ChatGPT must be
+  gone before the switch because it can still write tokens for the old account to
+  `auth.json`.
+- If ChatGPT does not quit, the user can keep waiting, force quit, or cancel.
+  Cancelling leaves the account unchanged. If the switch fails, ChatGPT is reopened.
+- Login runs `codex-auth login` and can be cancelled. The new account becomes
+  active, so the app then offers to restart ChatGPT.
+- Deleting an account always asks for confirmation. Deleting the active account
+  makes another one active, so the app then offers to restart ChatGPT.
+- Account actions are unavailable while another operation is running, because
+  `codex-auth` commands must not overlap.
+
+## Finding `codex-auth`
+
+Apps opened from Finder do not inherit the terminal's `PATH`, so the app reads it
+from the user's login shell. If no `codex` is installed there, login uses the copy
+bundled with ChatGPT.
+
+## Testing without real accounts
+
+Set `HOME` and `CODEX_HOME` to an isolated directory, and use these variables:
+
+| Variable | Purpose |
+|----------|---------|
+| `CODEX_AUTH_BAR_PATH` | Replaces the login shell `PATH`, for example to put a fake `curl` or `codex` first |
+| `CODEX_AUTH_BAR_TARGET_BUNDLE_ID` | Quits and reopens this app instead of ChatGPT |

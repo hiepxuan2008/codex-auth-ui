@@ -12,3 +12,7 @@ benchmark/*
 
 # Local release notes drafts (referenced via git tag -F)
 release-notes/
+
+# macOS menu bar app build output
+macos/.build/
+macos/build/
