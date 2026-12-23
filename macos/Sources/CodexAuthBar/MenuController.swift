@@ -83,7 +83,9 @@ final class MenuController: NSObject, NSMenuDelegate {
             let item = add(to: menu, account.title(among: accounts), #selector(selectAccount), account)
             item.state = account.active ? .on : .off
             item.isEnabled = activity == nil
-            if #available(macOS 14.4, *) { item.subtitle = account.subtitle(skydive: skydive[account.accountKey]) }
+            item.attributedTitle = menuText(
+                title: item.title, subtitle: account.subtitle(skydive: skydive[account.accountKey]),
+                enabled: item.isEnabled)
             if account.alias != nil { item.toolTip = account.email }
         }
         if accounts.isEmpty, listError == nil {

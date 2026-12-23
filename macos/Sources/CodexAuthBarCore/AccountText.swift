@@ -21,6 +21,12 @@ public extension Account {
     }
 }
 
+/// The percentages below 10% in a subtitle, which are the single-digit ones.
+public func lowPercentages(in subtitle: String) -> [NSRange] {
+    let pattern = try! NSRegularExpression(pattern: #"\b[0-9]%"#)
+    return pattern.matches(in: subtitle, range: NSRange(subtitle.startIndex..., in: subtitle)).map(\.range)
+}
+
 extension UsageWindow {
     /// Remaining quota. A window whose reset time has passed is stale, so its
     /// percentage is not shown as if it were current.

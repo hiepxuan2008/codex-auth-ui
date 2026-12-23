@@ -31,6 +31,25 @@ final class AccountTextTests: XCTestCase {
     }
 }
 
+final class LowPercentageTests: XCTestCase {
+    func testOnlyPercentagesBelowTenAreFound() {
+        let subtitle = "Plus · 5h 0% left · Weekly 10% left (resets in 3d 4h) · Skydive 9% left · 100% · –"
+        XCTAssertEqual(
+            lowPercentages(in: subtitle).map { (subtitle as NSString).substring(with: $0) }, ["0%", "9%"])
+    }
+
+    func testRoundingMatchesTheDisplayedNumber() {
+        func low(used: Double) -> Int {
+            let window = UsageWindow(usedPercent: used, windowMinutes: 300, resetsAt: nil)
+            return lowPercentages(in: window.text(now: Date())).count
+        }
+        XCTAssertEqual(low(used: 90), 0)
+        XCTAssertEqual(low(used: 90.4), 0)
+        XCTAssertEqual(low(used: 91), 1)
+        XCTAssertEqual(low(used: 100), 1)
+    }
+}
+
 final class WeeklyResetTests: XCTestCase {
     private func text(_ minutes: Int, resetsIn seconds: Double) -> String {
         UsageWindow(usedPercent: 40, windowMinutes: minutes, resetsAt: 1000 + seconds)
