@@ -59,10 +59,22 @@ public struct SkydiveClient: Sendable {
         let home = environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
             ?? URL(fileURLWithPath: environment["HOME"] ?? NSHomeDirectory()).appendingPathComponent(".codex")
         accountsDirectory = home.appendingPathComponent("accounts")
-        url = environment["CODEX_AUTH_BAR_SKYDIVE_URL"].flatMap(URL.init(string:))
-            ?? URL(string: "https://chatgpt.com/backend-api/wham/usage?source=skydive")!
+        url = Self.endpoint(environment)
         let session = URLSession(configuration: .ephemeral)
         self.fetch = fetch ?? { try await session.data(for: $0) }
+    }
+
+    /// Requests carry access tokens, so the test override exists only in debug
+    /// builds and only accepts this machine.
+    static func endpoint(_ environment: [String: String]) -> URL {
+        #if DEBUG
+            if let url = environment["CODEX_AUTH_BAR_SKYDIVE_URL"].flatMap(URL.init(string:)),
+                ["127.0.0.1", "localhost"].contains(url.host)
+            {
+                return url
+            }
+        #endif
+        return URL(string: "https://chatgpt.com/backend-api/wham/usage?source=skydive")!
     }
 
     /// Usage by account key. Accounts that fail or have no trial are absent.

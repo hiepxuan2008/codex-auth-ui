@@ -54,4 +54,4 @@ Set `HOME` and `CODEX_HOME` to an isolated directory, and use these variables:
 |----------|---------|
 | `CODEX_AUTH_BAR_PATH` | Replaces the login shell `PATH`, for example to put a fake `curl` or `codex` first |
 | `CODEX_AUTH_BAR_TARGET_BUNDLE_ID` | Quits and reopens this app instead of ChatGPT |
-| `CODEX_AUTH_BAR_SKYDIVE_URL` | Replaces the Skydive usage URL, so fake accounts send nothing to OpenAI |
+| `CODEX_AUTH_BAR_SKYDIVE_URL` | Replaces the Skydive usage URL, so fake accounts send nothing to OpenAI. Debug builds only (`swift run --package-path macos CodexAuthBar`), and only `localhost` or `127.0.0.1` |

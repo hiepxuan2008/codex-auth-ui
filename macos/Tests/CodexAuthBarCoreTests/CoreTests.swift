@@ -67,6 +67,16 @@ final class SkydiveTests: XCTestCase {
         XCTAssertNil(text(Data("{}".utf8)))
     }
 
+    func testEndpointOverrideOnlyAcceptsThisMachine() {
+        func host(_ url: String) -> String? {
+            SkydiveClient.endpoint(["CODEX_AUTH_BAR_SKYDIVE_URL": url]).host
+        }
+        XCTAssertEqual(host("http://127.0.0.1:9/usage"), "127.0.0.1")
+        XCTAssertEqual(host("https://evil.example/usage"), "chatgpt.com")
+        XCTAssertEqual(host("https://127.0.0.1.evil.example/usage"), "chatgpt.com")
+        XCTAssertEqual(host("https://localhost@evil.example/usage"), "chatgpt.com")
+    }
+
     func testEachAccountIsQueriedWithItsOwnCredentials() async throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
