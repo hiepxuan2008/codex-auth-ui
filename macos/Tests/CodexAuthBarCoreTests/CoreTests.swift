@@ -19,11 +19,9 @@ final class AccountTextTests: XCTestCase {
             ["a@example.com (Acme)", "a@example.com (Business Premium)", "b@example.com"])
     }
 
-    func testDetailAddsWorkspaceOnlyForSharedTitles() {
-        let accounts = [account(name: "Acme"), account(), account(email: "b@example.com", name: "Solo")]
-        XCTAssertEqual(
-            accounts.map { $0.detail(among: accounts) },
-            ["Business Premium · Acme", "Business Premium", "Business Premium"])
+    func testDetailShowsPlanAndWorkspace() {
+        XCTAssertEqual(account(name: "Acme").detail, "Business Premium · Acme")
+        XCTAssertEqual(account().detail, "Business Premium")
     }
 
     func testLimitsAreFoundByWindowLength() {
@@ -46,9 +44,11 @@ final class UsageCellTests: XCTestCase {
     }
 
     func testCountdown() {
-        XCTAssertEqual(cell(used: 0, resetsIn: 2 * 86400).detail, "2d")
+        XCTAssertEqual(countdown(2 * 86400), "2d")
+        XCTAssertEqual(countdown(3 * 86400 + 4 * 3600 + 60), "3d 4h")
         XCTAssertEqual(cell(used: 0, resetsIn: 4 * 3600 + 600).detail, "4h 10m")
         XCTAssertEqual(cell(used: 0, resetsIn: 20).detail, "1m")
+        XCTAssertEqual(cell(used: 0, resetsIn: 5 * 3600 + 30).detail, "5h")
     }
 
     func testStaleWindowHidesItsPercentage() {

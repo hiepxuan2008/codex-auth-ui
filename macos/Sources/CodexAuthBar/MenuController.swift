@@ -15,6 +15,8 @@ final class MenuController: NSObject, NSMenuDelegate {
     private var updatedAt: Date?
     private var listError: String?
     private var isRefreshing = false
+    /// Set when the menu asks for usage while stored accounts are still loading.
+    private var wantsUsage = false
     /// Describes the running operation. Account actions are hidden meanwhile,
     /// because codex-auth commands must not overlap.
     private var activity: String?
@@ -44,17 +46,20 @@ final class MenuController: NSObject, NSMenuDelegate {
     // MARK: - Loading
 
     private func refresh(usage: Bool) {
-        guard !isRefreshing, activity == nil else { return }
+        guard activity == nil else { return }
+        if usage { wantsUsage = true }
+        guard !isRefreshing else { return }
         isRefreshing = true
         Task {
             // Stored accounts are instant; usage needs a network round trip.
             await load(usage: false)
-            if usage, listError == nil {
+            if wantsUsage, listError == nil {
                 async let latestSkydive = skydiveClient.usage(for: accounts)
                 await load(usage: true)
                 skydive = await latestSkydive
                 if listError == nil { updatedAt = Date() }
             }
+            wantsUsage = false
             isRefreshing = false
             render()
         }
@@ -119,7 +124,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         let showsSkydive = !skydive.isEmpty
         let rows = accounts.map { account in
             AccountRow(
-                title: account.title, detail: account.detail(among: accounts),
+                title: account.title, detail: account.detail,
                 warning: account.usageUpdateFailed, enabled: activity == nil,
                 cells: [account.limit(minutes: 300), account.limit(minutes: 10080)]
                     + (showsSkydive ? [skydive[account.accountKey]?.cell() ?? .unknown] : []))

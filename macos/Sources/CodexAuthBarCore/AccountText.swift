@@ -3,10 +3,9 @@ import Foundation
 public extension Account {
     var title: String { alias ?? email }
 
-    /// The plan, with the workspace when another account shares the title.
-    func detail(among accounts: [Account]) -> String {
-        let shared = accounts.filter { $0.title == title }.count > 1
-        return [planName, shared ? accountName : nil].compactMap { $0 }.joined(separator: " · ")
+    /// The plan and, when the account has one, its workspace.
+    var detail: String {
+        [planName, accountName].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// One-line name for alerts and submenus.
@@ -53,7 +52,10 @@ extension UsageWindow {
     /// shown as if it were current.
     func cell(now: Date) -> UsageCell {
         guard let resetsAt else { return UsageCell(used: usedPercent, detail: "") }
-        let remaining = resetsAt - now.timeIntervalSince1970
+        var remaining = resetsAt - now.timeIntervalSince1970
+        // An unused window restarts from "now" on the server, whose clock may
+        // be ahead, so it could otherwise read "5h 1m" for a 5-hour limit.
+        if let windowMinutes { remaining = min(remaining, Double(windowMinutes) * 60) }
         return remaining > 0 ? UsageCell(used: usedPercent, detail: countdown(remaining)) : .unknown
     }
 }
