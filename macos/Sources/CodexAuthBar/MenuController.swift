@@ -78,16 +78,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         statusItem.button?.toolTip = activity ?? "Codex accounts"
 
         menu.removeAllItems()
-        menu.addItem(.sectionHeader(title: "Accounts"))
-        for account in accounts {
-            let item = add(to: menu, account.title(among: accounts), #selector(selectAccount), account)
-            item.state = account.active ? .on : .off
-            item.isEnabled = activity == nil
-            item.attributedTitle = menuText(
-                title: item.title, subtitle: account.subtitle(skydive: skydive[account.accountKey]),
-                enabled: item.isEnabled)
-            if account.alias != nil { item.toolTip = account.email }
-        }
+        renderAccounts()
         if accounts.isEmpty, listError == nil {
             addNote(updatedAt == nil && isRefreshing ? "Loading…" : "No accounts yet")
         }
@@ -121,6 +112,38 @@ final class MenuController: NSObject, NSMenuDelegate {
         quit.keyEquivalent = "q"
         // Quitting halfway through a switch would leave ChatGPT closed.
         quit.isEnabled = activity == nil || login != nil
+    }
+
+    private func renderAccounts() {
+        // The trial is temporary, so its column only exists while it has data.
+        let showsSkydive = !skydive.isEmpty
+        let rows = accounts.map { account in
+            AccountRow(
+                title: account.title, detail: account.detail(among: accounts),
+                warning: account.usageUpdateFailed, enabled: activity == nil,
+                cells: [account.limit(minutes: 300), account.limit(minutes: 10080)]
+                    + (showsSkydive ? [skydive[account.accountKey]?.cell() ?? .unknown] : []))
+        }
+        let headings = ["5h", "Weekly"] + (showsSkydive ? ["Skydive"] : [])
+        let table = AccountTable(headings: headings, rows: rows)
+        if !accounts.isEmpty {
+            let header = add(to: menu, "Accounts", nil)
+            header.isEnabled = false
+            header.toolTip = "Share left of each limit, and the time until it resets"
+            header.attributedTitle = table.header()
+        }
+        for (account, row) in zip(accounts, rows) {
+            let item = add(to: menu, account.title(among: accounts), #selector(selectAccount), account)
+            item.state = account.active ? .on : .off
+            item.isEnabled = row.enabled
+            item.attributedTitle = table.title(row)
+            item.toolTip = [
+                account.alias != nil ? account.email : nil,
+                row.warning ? "Usage could not be updated, so older numbers are shown." : nil,
+            ].compactMap { $0 }.joined(separator: "\n")
+            let limits = zip(headings, row.cells).map { "\($0) \($1.percentText) left, resets: \($1.detail)" }
+            item.setAccessibilityLabel(([item.title, row.detail] + limits).joined(separator: ", "))
+        }
     }
 
     @discardableResult

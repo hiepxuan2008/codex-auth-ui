@@ -19,49 +19,47 @@ final class AccountTextTests: XCTestCase {
             ["a@example.com (Acme)", "a@example.com (Business Premium)", "b@example.com"])
     }
 
-    func testSubtitleShowsRemainingQuotaAndHidesStaleWindows() {
+    func testDetailAddsWorkspaceOnlyForSharedTitles() {
+        let accounts = [account(name: "Acme"), account(), account(email: "b@example.com", name: "Solo")]
+        XCTAssertEqual(
+            accounts.map { $0.detail(among: accounts) },
+            ["Business Premium · Acme", "Business Premium", "Business Premium"])
+    }
+
+    func testLimitsAreFoundByWindowLength() {
         let usage = Usage(
-            primary: UsageWindow(usedPercent: 12.4, windowMinutes: 300, resetsAt: 2000),
-            secondary: UsageWindow(usedPercent: 40, windowMinutes: 10080, resetsAt: 500),
-            refresh: UsageRefresh(status: "http_error"))
+            primary: UsageWindow(usedPercent: 40, windowMinutes: 10080, resetsAt: 1000 + 3 * 86400 + 4 * 3600),
+            secondary: nil, refresh: UsageRefresh(status: "http_error"))
+        let now = Date(timeIntervalSince1970: 1000)
         XCTAssertEqual(
-            account(usage: usage).subtitle(now: Date(timeIntervalSince1970: 1000)),
-            "Business Premium · 5h 88% left · Weekly – · update failed")
-        XCTAssertEqual(account().subtitle(), "Business Premium")
+            account(usage: usage).limit(minutes: 10080, now: now), UsageCell(percentLeft: 60, detail: "3d 4h"))
+        XCTAssertEqual(account(usage: usage).limit(minutes: 300, now: now), .unknown)
+        XCTAssertTrue(account(usage: usage).usageUpdateFailed)
+        XCTAssertFalse(account().usageUpdateFailed)
     }
 }
 
-final class LowPercentageTests: XCTestCase {
-    func testOnlyPercentagesBelowTenAreFound() {
-        let subtitle = "Plus · 5h 0% left · Weekly 10% left (resets in 3d 4h) · Skydive 9% left · 100% · –"
-        XCTAssertEqual(
-            lowPercentages(in: subtitle).map { (subtitle as NSString).substring(with: $0) }, ["0%", "9%"])
+final class UsageCellTests: XCTestCase {
+    private func cell(used: Double, resetsIn seconds: Double = 60) -> UsageCell {
+        UsageWindow(usedPercent: used, windowMinutes: 300, resetsAt: 1000 + seconds)
+            .cell(now: Date(timeIntervalSince1970: 1000))
     }
 
-    func testRoundingMatchesTheDisplayedNumber() {
-        func low(used: Double) -> Int {
-            let window = UsageWindow(usedPercent: used, windowMinutes: 300, resetsAt: nil)
-            return lowPercentages(in: window.text(now: Date())).count
-        }
-        XCTAssertEqual(low(used: 90), 0)
-        XCTAssertEqual(low(used: 90.4), 0)
-        XCTAssertEqual(low(used: 91), 1)
-        XCTAssertEqual(low(used: 100), 1)
-    }
-}
-
-final class WeeklyResetTests: XCTestCase {
-    private func text(_ minutes: Int, resetsIn seconds: Double) -> String {
-        UsageWindow(usedPercent: 40, windowMinutes: minutes, resetsAt: 1000 + seconds)
-            .text(now: Date(timeIntervalSince1970: 1000))
+    func testCountdown() {
+        XCTAssertEqual(cell(used: 0, resetsIn: 2 * 86400).detail, "2d")
+        XCTAssertEqual(cell(used: 0, resetsIn: 4 * 3600 + 600).detail, "4h 10m")
+        XCTAssertEqual(cell(used: 0, resetsIn: 20).detail, "1m")
     }
 
-    func testWeeklyWindowShowsTimeUntilReset() {
-        XCTAssertEqual(text(10080, resetsIn: 3 * 86400 + 4 * 3600 + 60), "Weekly 60% left (resets in 3d 4h)")
-        XCTAssertEqual(text(10080, resetsIn: 2 * 86400), "Weekly 60% left (resets in 2d)")
-        XCTAssertEqual(text(10080, resetsIn: 4 * 3600 + 600), "Weekly 60% left (resets in 4h 10m)")
-        XCTAssertEqual(text(10080, resetsIn: 20), "Weekly 60% left (resets in 1m)")
-        XCTAssertEqual(text(300, resetsIn: 3600), "5h 60% left")
+    func testStaleWindowHidesItsPercentage() {
+        XCTAssertEqual(cell(used: 40, resetsIn: -1), .unknown)
+        XCTAssertEqual(UsageCell.unknown.percentText, "–")
+        XCTAssertFalse(UsageCell.unknown.isLow)
+    }
+
+    func testLowMatchesTheDisplayedNumber() {
+        XCTAssertEqual([90, 90.4, 91, 100].map { cell(used: $0).percentText }, ["10%", "10%", "9%", "0%"])
+        XCTAssertEqual([90, 90.4, 91, 100].map { cell(used: $0).isLow }, [false, false, true, true])
     }
 }
 
@@ -72,18 +70,21 @@ final class SkydiveTests: XCTestCase {
         Data(#"{"rate_limit":{"primary_window":{"used_percent":\#(used),"limit_window_seconds":604800,"reset_at":\#(1000 + resetsIn),"is_trial":\#(trial),"will_reset":\#(willReset)}}}"#.utf8)
     }
 
-    private func text(_ body: Data, at date: Date? = nil) -> String? {
-        SkydiveUsage.parse(body, now: now)?.text(now: date ?? now)
+    private func cell(_ body: Data, at date: Date? = nil) -> UsageCell? {
+        SkydiveUsage.parse(body, now: now)?.cell(now: date ?? now)
     }
 
-    func testText() {
-        XCTAssertEqual(text(body(used: 67, resetsIn: 4 * 86400 + 3600)), "Skydive 33% left (resets in 4d 1h)")
-        XCTAssertEqual(text(body(used: 0, resetsIn: 604800)), "Skydive 100% left (week not started)")
-        XCTAssertEqual(text(body(used: 0, resetsIn: 604800), at: now + 3600), "Skydive 100% left (week not started)")
-        XCTAssertEqual(text(body(used: 40, resetsIn: 3600, willReset: false)), "Skydive 60% left (no more resets)")
-        XCTAssertEqual(text(body(used: 40, resetsIn: 3600), at: now + 7200), "Skydive –")
-        XCTAssertNil(text(body(used: 40, resetsIn: 3600, trial: false)))
-        XCTAssertNil(text(Data("{}".utf8)))
+    func testCell() {
+        let unstarted = UsageCell(percentLeft: 100, detail: "not started")
+        XCTAssertEqual(
+            cell(body(used: 67, resetsIn: 4 * 86400 + 3600)), UsageCell(percentLeft: 33, detail: "4d 1h"))
+        XCTAssertEqual(cell(body(used: 0, resetsIn: 604800)), unstarted)
+        XCTAssertEqual(cell(body(used: 0, resetsIn: 604800), at: now + 3600), unstarted)
+        XCTAssertEqual(
+            cell(body(used: 40, resetsIn: 3600, willReset: false)), UsageCell(percentLeft: 60, detail: "no reset"))
+        XCTAssertEqual(cell(body(used: 40, resetsIn: 3600), at: now + 7200), .unknown)
+        XCTAssertNil(cell(body(used: 40, resetsIn: 3600, trial: false)))
+        XCTAssertNil(cell(Data("{}".utf8)))
     }
 
     func testEndpointOverrideOnlyAcceptsThisMachine() {

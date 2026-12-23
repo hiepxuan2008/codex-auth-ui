@@ -14,6 +14,10 @@ swift test --package-path macos       # run the tests
 
 - Opening the menu shows stored accounts first, then refreshes usage through the
   API. Reopening it shortly afterwards reuses the previous result.
+- Each account shows the share left of its 5-hour and weekly limits and the time
+  until each resets. Limits with other window lengths are not shown. The Skydive
+  column appears only while at least one account has a trial allowance.
+- An account whose usage could not be updated is marked and keeps its older numbers.
 - Selecting an account asks for confirmation when ChatGPT is running, waits for
   ChatGPT to quit, switches the account, then opens ChatGPT again. ChatGPT must be
   gone before the switch because it can still write tokens for the old account to

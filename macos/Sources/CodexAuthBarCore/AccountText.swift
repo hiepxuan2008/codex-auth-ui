@@ -3,17 +3,24 @@ import Foundation
 public extension Account {
     var title: String { alias ?? email }
 
-    /// Title for a list, adding the workspace when another account shares it.
+    /// The plan, with the workspace when another account shares the title.
+    func detail(among accounts: [Account]) -> String {
+        let shared = accounts.filter { $0.title == title }.count > 1
+        return [planName, shared ? accountName : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// One-line name for alerts and submenus.
     func title(among accounts: [Account]) -> String {
         guard accounts.filter({ $0.title == title }).count > 1 else { return title }
         return "\(title) (\(accountName ?? planName ?? "Personal"))"
     }
 
-    func subtitle(skydive: SkydiveUsage? = nil, now: Date = Date()) -> String {
-        let windows = [usage?.primary, usage?.secondary].compactMap { $0?.text(now: now) }
-        let skydiveText = [skydive].compactMap { $0?.text(now: now) }
-        let failure = usage?.refresh?.failed == true ? ["update failed"] : []
-        return ([planName].compactMap { $0 } + windows + skydiveText + failure).joined(separator: " · ")
+    var usageUpdateFailed: Bool { usage?.refresh?.failed == true }
+
+    /// The limit with this window length, wherever the server lists it.
+    func limit(minutes: Int, now: Date = Date()) -> UsageCell {
+        [usage?.primary, usage?.secondary].compactMap { $0 }
+            .first { $0.windowMinutes == minutes }?.cell(now: now) ?? .unknown
     }
 
     private var planName: String? {
@@ -21,33 +28,33 @@ public extension Account {
     }
 }
 
-/// The percentages below 10% in a subtitle, which are the single-digit ones.
-public func lowPercentages(in subtitle: String) -> [NSRange] {
-    let pattern = try! NSRegularExpression(pattern: #"\b[0-9]%"#)
-    return pattern.matches(in: subtitle, range: NSRange(subtitle.startIndex..., in: subtitle)).map(\.range)
+/// What one limit shows: the share left, and when it resets.
+public struct UsageCell: Equatable, Sendable {
+    public let percentLeft: Int?
+    public let detail: String
+
+    public static let unknown = UsageCell(percentLeft: nil, detail: "")
+
+    public var isLow: Bool { percentLeft.map { $0 < 10 } ?? false }
+    public var percentText: String { percentLeft.map { "\($0)%" } ?? "–" }
+
+    init(percentLeft: Int?, detail: String) {
+        self.percentLeft = percentLeft
+        self.detail = detail
+    }
+
+    init(used: Double, detail: String) {
+        self.init(percentLeft: Int(min(100, max(0, 100 - used)).rounded()), detail: detail)
+    }
 }
 
 extension UsageWindow {
-    /// Remaining quota. A window whose reset time has passed is stale, so its
-    /// percentage is not shown as if it were current.
-    func text(now: Date) -> String {
-        if let resetsAt, resetsAt <= now.timeIntervalSince1970 { return "\(label) –" }
-        let left = Int(min(100, max(0, 100 - usedPercent)).rounded())
-        let text = "\(label) \(left)% left"
-        guard windowMinutes == Self.weekly, let resetsAt else { return text }
-        return text + " (resets in \(countdown(resetsAt - now.timeIntervalSince1970)))"
-    }
-
-    private static let weekly = 10080
-
-    private var label: String {
-        switch windowMinutes {
-        case Self.weekly: return "Weekly"
-        case let minutes? where minutes >= 1440: return "\(minutes / 1440)d"
-        case let minutes? where minutes >= 60: return "\(minutes / 60)h"
-        case let minutes?: return "\(minutes)m"
-        case nil: return "Limit"
-        }
+    /// A window whose reset time has passed is stale, so its percentage is not
+    /// shown as if it were current.
+    func cell(now: Date) -> UsageCell {
+        guard let resetsAt else { return UsageCell(used: usedPercent, detail: "") }
+        let remaining = resetsAt - now.timeIntervalSince1970
+        return remaining > 0 ? UsageCell(used: usedPercent, detail: countdown(remaining)) : .unknown
     }
 }
 

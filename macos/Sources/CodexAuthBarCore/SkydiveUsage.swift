@@ -33,14 +33,15 @@ public struct SkydiveUsage: Equatable, Sendable {
             fetchedAt: now.timeIntervalSince1970)
     }
 
-    public func text(now: Date = Date()) -> String {
-        if resetsAt <= now.timeIntervalSince1970 { return "Skydive –" }
+    public func cell(now: Date = Date()) -> UsageCell {
+        let remaining = resetsAt - now.timeIntervalSince1970
+        if remaining <= 0 { return .unknown }
         // The week starts on first use. Until then the server reports a full
         // window from now, which is not a real reset time.
-        if usedPercent == 0, resetsAt - fetchedAt >= windowSeconds - 60 { return "Skydive 100% left (week not started)" }
-        let left = Int(min(100, max(0, 100 - usedPercent)).rounded())
-        guard willReset else { return "Skydive \(left)% left (no more resets)" }
-        return "Skydive \(left)% left (resets in \(countdown(resetsAt - now.timeIntervalSince1970)))"
+        if usedPercent == 0, resetsAt - fetchedAt >= windowSeconds - 60 {
+            return UsageCell(used: 0, detail: "not started")
+        }
+        return UsageCell(used: usedPercent, detail: willReset ? countdown(remaining) : "no reset")
     }
 }
 
