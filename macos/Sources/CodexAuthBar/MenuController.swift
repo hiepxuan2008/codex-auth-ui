@@ -8,8 +8,10 @@ final class MenuController: NSObject, NSMenuDelegate {
     private let chatGPT = ChatGPTApp()
     private let client: CodexAuthClient
     private let activator: AccountActivator
+    private let skydiveClient = SkydiveClient()
 
     private var accounts: [Account] = []
+    private var skydive: [String: SkydiveUsage] = [:]
     private var updatedAt: Date?
     private var listError: String?
     private var isRefreshing = false
@@ -48,7 +50,9 @@ final class MenuController: NSObject, NSMenuDelegate {
             // Stored accounts are instant; usage needs a network round trip.
             await load(usage: false)
             if usage, listError == nil {
+                async let latestSkydive = skydiveClient.usage(for: accounts)
                 await load(usage: true)
+                skydive = await latestSkydive
                 if listError == nil { updatedAt = Date() }
             }
             isRefreshing = false
@@ -79,7 +83,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             let item = add(to: menu, account.title(among: accounts), #selector(selectAccount), account)
             item.state = account.active ? .on : .off
             item.isEnabled = activity == nil
-            if #available(macOS 14.4, *) { item.subtitle = account.subtitle() }
+            if #available(macOS 14.4, *) { item.subtitle = account.subtitle(skydive: skydive[account.accountKey]) }
             if account.alias != nil { item.toolTip = account.email }
         }
         if accounts.isEmpty, listError == nil {

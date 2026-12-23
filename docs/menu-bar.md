@@ -27,6 +27,19 @@ swift test --package-path macos       # run the tests
 - Account actions are unavailable while another operation is running, because
   `codex-auth` commands must not overlap.
 
+## Skydive allowance
+
+`codex-auth` does not report the weekly Skydive trial, so the app requests it
+directly during a usage refresh, once per ChatGPT account:
+
+- `GET https://chatgpt.com/backend-api/wham/usage?source=skydive`, with the access
+  token and account ID from the stored account snapshot. This endpoint parameter is
+  undocumented and may change.
+- The request is read-only. Tokens are never refreshed or stored by the app.
+- The seven-day period starts on first use, so no reset time is shown before then.
+- Nothing is shown when the request fails or the account has no trial. Plans that
+  include Skydive share its usage with the Codex limits.
+
 ## Finding `codex-auth`
 
 Apps opened from Finder do not inherit the terminal's `PATH`, so the app reads it
@@ -41,3 +54,4 @@ Set `HOME` and `CODEX_HOME` to an isolated directory, and use these variables:
 |----------|---------|
 | `CODEX_AUTH_BAR_PATH` | Replaces the login shell `PATH`, for example to put a fake `curl` or `codex` first |
 | `CODEX_AUTH_BAR_TARGET_BUNDLE_ID` | Quits and reopens this app instead of ChatGPT |
+| `CODEX_AUTH_BAR_SKYDIVE_URL` | Replaces the Skydive usage URL, so fake accounts send nothing to OpenAI |

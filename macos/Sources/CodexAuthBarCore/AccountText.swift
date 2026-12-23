@@ -9,10 +9,11 @@ public extension Account {
         return "\(title) (\(accountName ?? planName ?? "Personal"))"
     }
 
-    func subtitle(now: Date = Date()) -> String {
+    func subtitle(skydive: SkydiveUsage? = nil, now: Date = Date()) -> String {
         let windows = [usage?.primary, usage?.secondary].compactMap { $0?.text(now: now) }
+        let skydiveText = [skydive].compactMap { $0?.text(now: now) }
         let failure = usage?.refresh?.failed == true ? ["update failed"] : []
-        return ([planName].compactMap { $0 } + windows + failure).joined(separator: " · ")
+        return ([planName].compactMap { $0 } + windows + skydiveText + failure).joined(separator: " · ")
     }
 
     private var planName: String? {
@@ -28,20 +29,10 @@ extension UsageWindow {
         let left = Int(min(100, max(0, 100 - usedPercent)).rounded())
         let text = "\(label) \(left)% left"
         guard windowMinutes == Self.weekly, let resetsAt else { return text }
-        return text + " (resets in \(Self.countdown(resetsAt - now.timeIntervalSince1970)))"
+        return text + " (resets in \(countdown(resetsAt - now.timeIntervalSince1970)))"
     }
 
     private static let weekly = 10080
-
-    /// The two largest units, such as "3d 4h", "4h 10m" or "10m".
-    private static func countdown(_ seconds: Double) -> String {
-        // Rounded up, so the last minute never reads "0m".
-        let minutes = Int((seconds / 60).rounded(.up))
-        let (days, hours) = (minutes / 1440, minutes % 1440 / 60)
-        if days > 0 { return hours > 0 ? "\(days)d \(hours)h" : "\(days)d" }
-        if hours > 0 { return minutes % 60 > 0 ? "\(hours)h \(minutes % 60)m" : "\(hours)h" }
-        return "\(minutes)m"
-    }
 
     private var label: String {
         switch windowMinutes {
@@ -52,4 +43,14 @@ extension UsageWindow {
         case nil: return "Limit"
         }
     }
+}
+
+/// The two largest units, such as "3d 4h", "4h 10m" or "10m".
+func countdown(_ seconds: Double) -> String {
+    // Rounded up, so the last minute never reads "0m".
+    let minutes = Int((seconds / 60).rounded(.up))
+    let (days, hours) = (minutes / 1440, minutes % 1440 / 60)
+    if days > 0 { return hours > 0 ? "\(days)d \(hours)h" : "\(days)d" }
+    if hours > 0 { return minutes % 60 > 0 ? "\(hours)h \(minutes % 60)m" : "\(hours)h" }
+    return "\(minutes)m"
 }

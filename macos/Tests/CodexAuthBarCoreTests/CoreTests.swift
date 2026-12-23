@@ -46,6 +46,52 @@ final class WeeklyResetTests: XCTestCase {
     }
 }
 
+final class SkydiveTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1000)
+
+    private func body(used: Int, resetsIn: Int, trial: Bool = true, willReset: Bool = true) -> Data {
+        Data(#"{"rate_limit":{"primary_window":{"used_percent":\#(used),"limit_window_seconds":604800,"reset_at":\#(1000 + resetsIn),"is_trial":\#(trial),"will_reset":\#(willReset)}}}"#.utf8)
+    }
+
+    private func text(_ body: Data, at date: Date? = nil) -> String? {
+        SkydiveUsage.parse(body, now: now)?.text(now: date ?? now)
+    }
+
+    func testText() {
+        XCTAssertEqual(text(body(used: 67, resetsIn: 4 * 86400 + 3600)), "Skydive 33% left (resets in 4d 1h)")
+        XCTAssertEqual(text(body(used: 0, resetsIn: 604800)), "Skydive 100% left (week not started)")
+        XCTAssertEqual(text(body(used: 0, resetsIn: 604800), at: now + 3600), "Skydive 100% left (week not started)")
+        XCTAssertEqual(text(body(used: 40, resetsIn: 3600, willReset: false)), "Skydive 60% left (no more resets)")
+        XCTAssertEqual(text(body(used: 40, resetsIn: 3600), at: now + 7200), "Skydive –")
+        XCTAssertNil(text(body(used: 40, resetsIn: 3600, trial: false)))
+        XCTAssertNil(text(Data("{}".utf8)))
+    }
+
+    func testEachAccountIsQueriedWithItsOwnCredentials() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent("accounts"), withIntermediateDirectories: true)
+        // base64url of "user::a" and "user::b"
+        for (name, id) in [("dXNlcjo6YQ", "a"), ("dXNlcjo6Yg", "b")] {
+            try Data(#"{"tokens":{"access_token":"token-\#(id)","account_id":"\#(id)"}}"#.utf8)
+                .write(to: home.appendingPathComponent("accounts/\(name).auth.json"))
+        }
+        let accounts = ["user::a", "user::b", "user::missing"].map {
+            Account(accountKey: $0, email: "", alias: nil, accountName: nil, plan: nil, active: false, usage: nil)
+        }
+        let good = body(used: 10, resetsIn: 3600)
+        let client = SkydiveClient(environment: ["CODEX_HOME": home.path]) { request in
+            let id = request.value(forHTTPHeaderField: "ChatGPT-Account-Id") ?? ""
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer token-\(id)")
+            let status = id == "a" ? 200 : 401
+            return (good, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }
+        let usage = await client.usage(for: accounts)
+        XCTAssertEqual(Array(usage.keys), ["user::a"])
+    }
+}
+
 final class ClientTests: XCTestCase {
     private func client(_ status: Int32, _ stdout: String, stderr: String = "") -> CodexAuthClient {
         CodexAuthClient { _, _ in
