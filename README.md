@@ -185,11 +185,35 @@ codex exec "say hello"
 
 ## macOS Menu Bar App
 
-See, switch, add, and delete accounts from the menu bar. Selecting an account closes ChatGPT and reopens it with that account. Build and install it from a checkout of this repository (requires Xcode):
+See all your accounts, how much each has left, and switch between them from the menu bar.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/menu-bar-dark.png">
+  <img alt="Menu listing four accounts with the share left and reset time of their 5h, Weekly and Skydive limits" src="./docs/images/menu-bar-light.png" width="576">
+</picture>
+
+- **Compare limits at a glance:** see what is left of the 5-hour, weekly, and Skydive limits for every account, and how long until each resets. Anything below 10% turns red.
+- **Switch with one click:** pick an account, and ChatGPT closes and reopens signed in to it. You are asked first, because closing ChatGPT stops any running tasks.
+- **Add or delete accounts:** log in to a new account in your browser, or remove a saved one.
+- **See exact reset times:** hold the pointer over an account.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/menu-bar-details-dark.png">
+  <img alt="Details of one account with the exact date and time each limit resets" src="./docs/images/menu-bar-details-light.png" width="576">
+</picture>
+
+The Skydive column appears only while an account has the free weekly Skydive allowance.
+
+### Install the menu bar app
+
+You need macOS 14 or later, Xcode, the ChatGPT app, and `codex-auth` ([install it](#install) first). Then run this from a checkout of this repository:
 
 ```shell
 macos/scripts/build-app.sh --install
+open "/Applications/Codex Accounts.app"
 ```
+
+To start it automatically, add **Codex Accounts** to your Login Items in System Settings.
 
 See [the menu bar app documentation](./docs/menu-bar.md) for details.
 
@@ -209,5 +233,7 @@ This project is provided as-is and use is at your own risk.
 
 **API Call Declaration:**
 By using the default API-backed refresh, this tool will send your ChatGPT access token to OpenAI's servers for usage limit, reset-credit, and team name refresh. Redeeming a reset credit with `codex-auth reset` (or from the `list --live` rail) additionally sends a consume request — the only state-mutating call this tool makes — and it is never sent during a refresh. See [docs/api.md](docs/api.md) for the exact endpoints.
+
+The macOS menu bar app uses the same API-backed refresh each time it updates, and also requests Skydive usage with each account's access token.
 
 This behavior may be detected by OpenAI and could violate their terms of service, potentially leading to account suspension or other risks. The decision to use this feature and any resulting consequences are entirely yours.
