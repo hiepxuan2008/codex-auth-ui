@@ -142,12 +142,10 @@ final class MenuController: NSObject, NSMenuDelegate {
             item.state = account.active ? .on : .off
             item.isEnabled = row.enabled
             item.attributedTitle = table.title(row)
-            item.toolTip = [
-                account.alias != nil ? account.email : nil,
-                row.warning ? "Usage could not be updated, so older numbers are shown." : nil,
-            ].compactMap { $0 }.joined(separator: "\n")
-            let limits = zip(headings, row.cells).map { "\($0) \($1.percentText) left, resets: \($1.detail)" }
-            item.setAccessibilityLabel(([item.title, row.detail] + limits).joined(separator: ", "))
+            let limits = zip(headings, row.cells).map { "\($0): \($1.description())" }
+            let warning = row.warning ? ["Usage could not be updated, so older numbers are shown."] : []
+            item.toolTip = ([account.email, account.detail, ""] + limits + warning).joined(separator: "\n")
+            item.setAccessibilityLabel(([item.title, row.detail] + limits + warning).joined(separator: ", "))
         }
     }
 

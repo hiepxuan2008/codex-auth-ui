@@ -17,6 +17,7 @@ swift test --package-path macos       # run the tests
 - Each account shows the share left of its 5-hour and weekly limits and the time
   until each resets. Limits with other window lengths are not shown. The Skydive
   column appears only while at least one account has a trial allowance.
+- Pointing at an account shows its details, including exact reset dates and times.
 - An account whose usage could not be updated is marked and keeps its older numbers.
 - Selecting an account asks for confirmation when ChatGPT is running, waits for
   ChatGPT to quit, switches the account, then opens ChatGPT again. ChatGPT must be

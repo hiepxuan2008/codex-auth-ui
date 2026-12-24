@@ -31,19 +31,34 @@ public extension Account {
 public struct UsageCell: Equatable, Sendable {
     public let percentLeft: Int?
     public let detail: String
+    public let resetsAt: Date?
 
     public static let unknown = UsageCell(percentLeft: nil, detail: "")
 
     public var isLow: Bool { percentLeft.map { $0 < 10 } ?? false }
     public var percentText: String { percentLeft.map { "\($0)%" } ?? "–" }
 
-    init(percentLeft: Int?, detail: String) {
+    init(percentLeft: Int?, detail: String, resetsAt: Date? = nil) {
         self.percentLeft = percentLeft
         self.detail = detail
+        self.resetsAt = resetsAt
     }
 
-    init(used: Double, detail: String) {
-        self.init(percentLeft: Int(min(100, max(0, 100 - used)).rounded()), detail: detail)
+    init(used: Double, detail: String, resetsAt: Date? = nil) {
+        self.init(
+            percentLeft: Int(min(100, max(0, 100 - used)).rounded()), detail: detail, resetsAt: resetsAt)
+    }
+
+    /// Full wording with the exact reset date, in the user's own date format.
+    public func description(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        guard let percentLeft else { return "not available" }
+        guard let resetsAt else {
+            return "\(percentLeft)% left" + (detail.isEmpty ? "" : ", \(detail)")
+        }
+        let date = Date.FormatStyle(locale: locale, timeZone: timeZone)
+            .weekday(.abbreviated).day().month(.abbreviated)
+        let time = Date.FormatStyle(locale: locale, timeZone: timeZone).hour().minute()
+        return "\(percentLeft)% left, resets \(resetsAt.formatted(date)) at \(resetsAt.formatted(time)) (in \(detail))"
     }
 }
 
@@ -56,7 +71,10 @@ extension UsageWindow {
         // An unused window restarts from "now" on the server, whose clock may
         // be ahead, so it could otherwise read "5h 1m" for a 5-hour limit.
         if let windowMinutes { remaining = min(remaining, Double(windowMinutes) * 60) }
-        return remaining > 0 ? UsageCell(used: usedPercent, detail: countdown(remaining)) : .unknown
+        return remaining > 0
+            ? UsageCell(
+                used: usedPercent, detail: countdown(remaining), resetsAt: Date(timeIntervalSince1970: resetsAt))
+            : .unknown
     }
 }
 

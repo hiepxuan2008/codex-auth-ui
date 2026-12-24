@@ -41,7 +41,9 @@ public struct SkydiveUsage: Equatable, Sendable {
         if usedPercent == 0, resetsAt - fetchedAt >= windowSeconds - 60 {
             return UsageCell(used: 0, detail: "not started")
         }
-        return UsageCell(used: usedPercent, detail: willReset ? countdown(remaining) : "no reset")
+        guard willReset else { return UsageCell(used: usedPercent, detail: "no reset") }
+        return UsageCell(
+            used: usedPercent, detail: countdown(remaining), resetsAt: Date(timeIntervalSince1970: resetsAt))
     }
 }
 

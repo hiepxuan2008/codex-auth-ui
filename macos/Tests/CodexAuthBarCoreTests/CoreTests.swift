@@ -30,7 +30,9 @@ final class AccountTextTests: XCTestCase {
             secondary: nil, refresh: UsageRefresh(status: "http_error"))
         let now = Date(timeIntervalSince1970: 1000)
         XCTAssertEqual(
-            account(usage: usage).limit(minutes: 10080, now: now), UsageCell(percentLeft: 60, detail: "3d 4h"))
+            account(usage: usage).limit(minutes: 10080, now: now), 
+            UsageCell(
+                percentLeft: 60, detail: "3d 4h", resetsAt: now + 3 * 86400 + 4 * 3600))
         XCTAssertEqual(account(usage: usage).limit(minutes: 300, now: now), .unknown)
         XCTAssertTrue(account(usage: usage).usageUpdateFailed)
         XCTAssertFalse(account().usageUpdateFailed)
@@ -49,6 +51,19 @@ final class UsageCellTests: XCTestCase {
         XCTAssertEqual(cell(used: 0, resetsIn: 4 * 3600 + 600).detail, "4h 10m")
         XCTAssertEqual(cell(used: 0, resetsIn: 20).detail, "1m")
         XCTAssertEqual(cell(used: 0, resetsIn: 5 * 3600 + 30).detail, "5h")
+    }
+
+    func testDescriptionHasExactResetDate() {
+        func text(_ cell: UsageCell) -> String {
+            cell.description(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!)
+        }
+        // 28 December 2026, 11:10 UTC
+        let reset = Date(timeIntervalSince1970: 1_798_456_200)
+        XCTAssertEqual(
+            text(UsageCell(percentLeft: 40, detail: "4d 17h", resetsAt: reset)),
+            "40% left, resets Mon 28 Dec at 11:10 (in 4d 17h)")
+        XCTAssertEqual(text(UsageCell(percentLeft: 100, detail: "not started")), "100% left, not started")
+        XCTAssertEqual(text(.unknown), "not available")
     }
 
     func testStaleWindowHidesItsPercentage() {
@@ -77,7 +92,8 @@ final class SkydiveTests: XCTestCase {
     func testCell() {
         let unstarted = UsageCell(percentLeft: 100, detail: "not started")
         XCTAssertEqual(
-            cell(body(used: 67, resetsIn: 4 * 86400 + 3600)), UsageCell(percentLeft: 33, detail: "4d 1h"))
+            cell(body(used: 67, resetsIn: 4 * 86400 + 3600)), 
+            UsageCell(percentLeft: 33, detail: "4d 1h", resetsAt: now + 4 * 86400 + 3600))
         XCTAssertEqual(cell(body(used: 0, resetsIn: 604800)), unstarted)
         XCTAssertEqual(cell(body(used: 0, resetsIn: 604800), at: now + 3600), unstarted)
         XCTAssertEqual(
