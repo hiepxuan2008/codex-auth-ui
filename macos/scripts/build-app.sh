@@ -30,7 +30,10 @@ PLIST
 # changes with every build. Set CODEX_AUTH_BAR_IDENTITY to a valid certificate to
 # keep the permission. It is not picked automatically, because macOS removes apps
 # signed with a revoked certificate as malware.
-codesign --force --sign "${CODEX_AUTH_BAR_IDENTITY:--}" "$app"
+#
+# The hardened runtime stops other programs from loading code into the app and
+# using its Accessibility permission.
+codesign --force --options runtime --sign "${CODEX_AUTH_BAR_IDENTITY:--}" "$app"
 echo "Built $PWD/$app"
 
 if [ "${1:-}" = "--install" ]; then
