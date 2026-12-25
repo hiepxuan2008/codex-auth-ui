@@ -36,6 +36,32 @@ swift test --package-path macos       # run the tests
 - Account actions are unavailable while another operation is running, because
   `codex-auth` commands must not overlap.
 
+## Automatic switching
+
+Off by default. When on, the app watches the Codex session logs for desktop tasks
+whose last turn failed with `usage_limit_exceeded`, then:
+
+1. Refreshes usage. Nothing happens if the active account still has room, for
+   example because the user already switched.
+2. Picks the other account with the most left in its tighter limit. Accounts below
+   10% in either limit, or whose usage could not be updated, are skipped.
+3. Shows a 10-second countdown that can be cancelled, then switches as usual.
+4. Reopens each stopped task with `codex://threads/<id>?prompt=continue` and presses
+   Return.
+
+Return is pressed only while ChatGPT is in front and its focused field contains
+exactly that message. Otherwise the user is asked to continue the task. This step
+needs the Accessibility permission. Other running tasks are stopped by the restart
+and are not continued.
+
+Automatic switching turns itself off after three switches within 10 minutes. Tasks
+that stopped before it was turned on, and tasks from the Codex CLI, are ignored.
+
+macOS ties the Accessibility permission to the app's signature, so it must be granted
+again after each rebuild unless `CODEX_AUTH_BAR_IDENTITY` names a valid signing
+certificate for `build-app.sh`. Do not use a revoked certificate: macOS removes apps
+signed with one as malware.
+
 ## Skydive allowance
 
 `codex-auth` does not report the weekly Skydive trial, so the app requests it

@@ -155,6 +155,53 @@ final class SkydiveTests: XCTestCase {
     }
 }
 
+final class AutoSwitchTests: XCTestCase {
+    private let meta = #"{"type":"session_meta","payload":{"originator":"Codex Desktop","thread_source":"user"}}"#
+    private let stopped = #"{"timestamp":"2026-12-25T00:40:54.136Z","type":"event_msg","payload":{"type":"task_complete","error":{"message":"x","codex_error_info":"usage_limit_exceeded"}}}"#
+
+    private func stop(_ lines: String..., meta: String? = nil) -> Date? {
+        QuotaStop.stopDate(head: Data(((meta ?? self.meta) + "\n").utf8), tail: Data(lines.joined(separator: "\n").utf8))
+    }
+
+    func testDetectsQuotaStop() {
+        let later = #"{"timestamp":"2026-12-25T00:41:00.000Z","type":"event_msg","payload":{"type":"item_completed"}}"#
+        let date = stop("partial line}", stopped, later)
+        XCTAssertEqual(date?.timeIntervalSince1970 ?? 0, 1_798_159_254.136, accuracy: 0.01)
+    }
+
+    func testIgnoresResumedFinishedAndForeignTasks() {
+        let started = #"{"timestamp":"2026-12-25T00:44:05.640Z","type":"event_msg","payload":{"type":"task_started"}}"#
+        let done = #"{"timestamp":"2026-12-25T00:45:05.640Z","type":"event_msg","payload":{"type":"task_complete"}}"#
+        // The words alone, for example inside a message, are not a stop.
+        let quoted = #"{"timestamp":"2026-12-25T00:45:05.640Z","type":"response_item","payload":{"type":"message","text":"usage_limit_exceeded"}}"#
+        XCTAssertNil(stop(stopped, started))
+        XCTAssertNil(stop(stopped, started, done))
+        XCTAssertNil(stop(quoted))
+        XCTAssertNil(stop(stopped, meta: meta.replacingOccurrences(of: "Codex Desktop", with: "codex_cli_rs")))
+        XCTAssertNil(stop(stopped, meta: meta.replacingOccurrences(of: #""user""#, with: #""subagent""#)))
+    }
+
+    private func account(_ key: String, _ short: Double, _ weekly: Double, active: Bool = false, status: String = "ok")
+        -> Account
+    {
+        Account(
+            accountKey: key, email: key, alias: nil, accountName: nil, plan: nil, planExpiresAt: nil, active: active,
+            usage: Usage(
+                primary: UsageWindow(usedPercent: short, windowMinutes: 300, resetsAt: nil),
+                secondary: UsageWindow(usedPercent: weekly, windowMinutes: 10080, resetsAt: nil),
+                refresh: UsageRefresh(status: status)))
+    }
+
+    func testPicksAccountWithMostLeftInItsTighterLimit() {
+        let accounts = [
+            account("active", 0, 0, active: true), account("weekly-out", 0, 95), account("balanced", 40, 50),
+            account("uneven", 0, 70), account("unknown", 0, 0, status: "http_error"),
+        ]
+        XCTAssertEqual(Account.best(in: accounts)?.accountKey, "balanced")
+        XCTAssertNil(Account.best(in: [accounts[0], accounts[1], accounts[4]]))
+    }
+}
+
 final class ClientTests: XCTestCase {
     private func client(_ status: Int32, _ stdout: String, stderr: String = "") -> CodexAuthClient {
         CodexAuthClient { _, _ in

@@ -23,6 +23,16 @@ final class ChatGPTApp: DesktopApp {
 
     var isRunning: Bool { !instances.isEmpty }
 
+    var running: NSRunningApplication? { instances.first }
+
+    /// Opens a link in this app, whichever app is registered for its scheme.
+    func open(_ link: URL) async throws {
+        guard let url else { throw CodexAuthError.failed("The ChatGPT app was not found.") }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        try await NSWorkspace.shared.open([link], withApplicationAt: url, configuration: configuration)
+    }
+
     var bundledCodexDirectory: String? {
         url?.appendingPathComponent("Contents/Resources/codex-cli/bin").path
     }

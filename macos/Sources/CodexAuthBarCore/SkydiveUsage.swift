@@ -59,9 +59,7 @@ public struct SkydiveClient: Sendable {
     public init(
         environment: [String: String] = ProcessInfo.processInfo.environment, fetch: Fetch? = nil
     ) {
-        let home = environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
-            ?? URL(fileURLWithPath: environment["HOME"] ?? NSHomeDirectory()).appendingPathComponent(".codex")
-        accountsDirectory = home.appendingPathComponent("accounts")
+        accountsDirectory = CodexHome.url(environment).appendingPathComponent("accounts")
         url = Self.endpoint(environment)
         let session = URLSession(configuration: .ephemeral)
         self.fetch = fetch ?? { try await session.data(for: $0) }

@@ -22,6 +22,15 @@ final class MenuController: NSObject, NSMenuDelegate {
     private var activity: String?
     private var login: Task<Void, Never>?
 
+    private static let autoSwitchKey = "autoSwitch"
+    private var watcher: DirectoryWatcher?
+    private var watchingSince = Date()
+    /// Tasks the quota stopped that have not been dealt with yet, by thread.
+    private var stops: [String: QuotaStop] = [:]
+    /// Later writes to a session log must not report the same stop again.
+    private var handledStops: [String: Date] = [:]
+    private var autoSwitches: [Date] = []
+
     /// Reopening the menu within this time reuses the previous result.
     private let refreshInterval: TimeInterval = 30
 
@@ -34,6 +43,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         statusItem.menu = menu
         render()
         refresh(usage: false)
+        if UserDefaults.standard.bool(forKey: Self.autoSwitchKey) { startWatching() }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -108,6 +118,11 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+        let auto = add(to: menu, "Switch Automatically When Out of Quota", #selector(toggleAutoSwitch))
+        auto.state = watcher == nil ? .off : .on
+        auto.toolTip = "Restarts ChatGPT on the account with the most left, then continues the stopped tasks"
+
+        menu.addItem(.separator())
         if isRefreshing {
             addNote("Updating usage…")
         } else if let updatedAt {
@@ -178,11 +193,11 @@ final class MenuController: NSObject, NSMenuDelegate {
                 button: account.active ? "Restart" : "Switch")
             else { return }
         }
-        perform("Switching to \(name)…") { try await self.activate(account.accountKey) }
+        runOperation("Switching to \(name)…") { try await self.activate(account.accountKey) }
     }
 
     @objc private func startLogin() {
-        login = perform("Finish logging in in your browser…") {
+        login = runOperation("Finish logging in in your browser…") {
             try await self.client.login()
             self.login = nil
             let accounts = try await self.client.list(refresh: false)
@@ -205,7 +220,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             detail += " This is the active account, so another one becomes active."
         }
         guard confirm("Delete \(name)?", detail, button: "Delete", destructive: true) else { return }
-        perform("Deleting \(name)…") {
+        runOperation("Deleting \(name)…") {
             let newActive = try await self.client.remove(account.accountKey)
             guard account.active, let newActive else { return }
             self.accounts = try await self.client.list(refresh: false)
@@ -232,7 +247,7 @@ final class MenuController: NSObject, NSMenuDelegate {
     // MARK: - Operations
 
     @discardableResult
-    private func perform(_ activity: String, _ operation: @escaping @MainActor () async throws -> Void) -> Task<Void, Never> {
+    private func runOperation(_ activity: String, _ operation: @escaping @MainActor () async throws -> Void) -> Task<Void, Never> {
         self.activity = activity
         render()
         return Task {
@@ -245,11 +260,13 @@ final class MenuController: NSObject, NSMenuDelegate {
             self.activity = nil
             login = nil
             await load(usage: false)
+            considerAutoSwitch()
         }
     }
 
-    private func activate(_ accountKey: String) async throws {
-        _ = try await activator.activate(
+    @discardableResult
+    private func activate(_ accountKey: String) async throws -> Bool {
+        try await activator.activate(
             accountKey,
             whenStuck: {
                 switch self.alert(
@@ -275,6 +292,145 @@ final class MenuController: NSObject, NSMenuDelegate {
         try await activate(accountKey)
     }
 
+    // MARK: - Automatic switching
+
+    @objc private func toggleAutoSwitch() {
+        if watcher != nil {
+            stopWatching()
+        } else {
+            guard confirm(
+                "Switch automatically when out of quota?",
+                """
+                When ChatGPT stops a task because the quota ran out, it restarts on another account and \
+                "\(TaskResumer.message)" is sent to that task. Any other running tasks will stop. You get 10 \
+                seconds to cancel each time.
+
+                Switching accounts to get around usage limits may break OpenAI's terms and could get your \
+                accounts suspended.
+
+                Sending the message needs Accessibility permission, which macOS asks for next.
+                """,
+                button: "Turn On")
+            else { return }
+            startWatching()
+            if watcher != nil { _ = TaskResumer.isAllowed(askUser: true) }
+        }
+        UserDefaults.standard.set(watcher != nil, forKey: Self.autoSwitchKey)
+        render()
+    }
+
+    private func startWatching() {
+        watchingSince = Date()
+        watcher = DirectoryWatcher(CodexHome.url().appendingPathComponent("sessions")) { files in
+            MainActor.assumeIsolated { [weak self] in self?.sessionsChanged(files) }
+        }
+        if watcher == nil { alert("Could not watch ChatGPT tasks", "Automatic switching is off.") }
+    }
+
+    private func stopWatching() {
+        watcher = nil
+        stops = [:]
+    }
+
+    private func sessionsChanged(_ files: [URL]) {
+        for file in files {
+            guard let stop = QuotaStop.read(file), stop.stoppedAt > watchingSince,
+                handledStops[stop.threadID] != stop.stoppedAt
+            else { continue }
+            stops[stop.threadID] = stop
+        }
+        considerAutoSwitch()
+    }
+
+    private func considerAutoSwitch() {
+        guard watcher != nil, !stops.isEmpty, activity == nil else { return }
+        runOperation("Out of quota, finding another account…") {
+            let switched: Bool
+            do {
+                // Tasks on the same account tend to stop together.
+                try await Task.sleep(for: .seconds(3))
+                switched = try await self.switchToBestAccount()
+            } catch {
+                // Otherwise the same stops would trigger another attempt.
+                _ = self.takeStops()
+                throw error
+            }
+            // Includes tasks that stopped while the switch was under way.
+            let stopped = self.takeStops()
+            if switched { await self.continueTasks(stopped) }
+        }
+    }
+
+    private func takeStops() -> [QuotaStop] {
+        defer { stops = [:] }
+        for stop in stops.values { handledStops[stop.threadID] = stop.stoppedAt }
+        return Array(stops.values)
+    }
+
+    private func switchToBestAccount() async throws -> Bool {
+        accounts = try await client.list(refresh: true)
+        // The user may have switched already.
+        guard let active = accounts.first(where: \.active), !active.hasRoom() else { return false }
+        guard let next = Account.best(in: accounts) else {
+            alert("Out of quota", "No other account has at least 10% left, so nothing was switched.",
+                takeFocus: false)
+            return false
+        }
+        // Something is wrong if accounts keep running out this quickly.
+        autoSwitches.removeAll { $0.timeIntervalSinceNow < -600 }
+        guard autoSwitches.count < 3 else {
+            stopWatching()
+            UserDefaults.standard.set(false, forKey: Self.autoSwitchKey)
+            alert("Automatic switching was turned off", "It switched 3 times within 10 minutes.",
+                takeFocus: false)
+            return false
+        }
+        guard countDown(to: next) else { return false }
+        autoSwitches.append(Date())
+        activity = "Switching to \(next.title(among: accounts))…"
+        render()
+        return try await activate(next.accountKey)
+    }
+
+    private func continueTasks(_ stopped: [QuotaStop]) async {
+        activity = "Continuing stopped tasks…"
+        render()
+        var unsent = 0
+        for stop in stopped where await !TaskResumer(app: chatGPT).resume(stop) { unsent += 1 }
+        guard unsent > 0 else { return }
+        alert(
+            "Account switched, but \(unsent == 1 ? "a task was" : "\(unsent) tasks were") not continued",
+            TaskResumer.isAllowed(askUser: false)
+                ? "Open the task in ChatGPT and send \"\(TaskResumer.message)\" yourself."
+                : "Allow Codex Accounts in System Settings > Privacy & Security > Accessibility.",
+            takeFocus: false)
+    }
+
+    /// Returns false if the user cancels. Does not take keyboard focus, so
+    /// typing elsewhere cannot answer it.
+    private func countDown(to account: Account) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Out of quota. Switching to \(account.title(among: accounts))"
+        alert.addButton(withTitle: "Switch Now").keyEquivalent = ""
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        var seconds = 10
+        let update = {
+            alert.informativeText = "ChatGPT restarts in \(seconds) seconds. Any running tasks will stop."
+        }
+        update()
+        let timer = Timer(timeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                seconds -= 1
+                update()
+                if seconds <= 0 { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        defer { timer.invalidate() }
+        alert.window.level = .floating
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     // MARK: - Alerts
 
     private func confirm(
@@ -285,7 +441,8 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     @discardableResult
     private func alert(
-        _ title: String, _ detail: String, buttons: [String] = ["OK"], destructive: Bool = false
+        _ title: String, _ detail: String, buttons: [String] = ["OK"], destructive: Bool = false,
+        takeFocus: Bool = true
     ) -> NSApplication.ModalResponse {
         let alert = NSAlert()
         alert.messageText = title
@@ -297,7 +454,11 @@ final class MenuController: NSObject, NSMenuDelegate {
             alert.buttons[0].keyEquivalent = ""
         }
         if let last = alert.buttons.last, buttons.count > 1 { last.keyEquivalent = "\u{1b}" }
-        NSApp.activate(ignoringOtherApps: true)
+        if takeFocus {
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            alert.window.level = .floating
+        }
         return alert.runModal()
     }
 }

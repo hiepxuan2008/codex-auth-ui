@@ -196,6 +196,7 @@ See all your accounts, how much each has left, and switch between them from the 
 - **Switch with one click:** pick an account, and ChatGPT closes and reopens signed in to it. You are asked first, because closing ChatGPT stops any running tasks.
 - **Add or delete accounts:** log in to a new account in your browser, or remove a saved one.
 - **Know when the next bill is due:** see when each account's paid period ends, which is when it renews unless you have cancelled.
+- **Switch automatically (optional):** when ChatGPT stops a task because the quota ran out, move to the account with the most left and continue the task. Off by default.
 - **See exact reset times:** hold the pointer over an account.
 
 <picture>
@@ -235,6 +236,6 @@ This project is provided as-is and use is at your own risk.
 **API Call Declaration:**
 By using the default API-backed refresh, this tool will send your ChatGPT access token to OpenAI's servers for usage limit, reset-credit, and team name refresh. Redeeming a reset credit with `codex-auth reset` (or from the `list --live` rail) additionally sends a consume request — the only state-mutating call this tool makes — and it is never sent during a refresh. See [docs/api.md](docs/api.md) for the exact endpoints.
 
-The macOS menu bar app uses the same API-backed refresh each time it updates, and also requests Skydive usage with each account's access token.
+The macOS menu bar app uses the same API-backed refresh each time it updates, and also requests Skydive usage with each account's access token. Its optional automatic switching may break OpenAI's terms, which do not allow getting around usage limits, and could get your accounts suspended.
 
 This behavior may be detected by OpenAI and could violate their terms of service, potentially leading to account suspension or other risks. The decision to use this feature and any resulting consequences are entirely yours.

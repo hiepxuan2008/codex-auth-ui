@@ -1,5 +1,13 @@
 import Foundation
 
+/// Where Codex keeps its data, following the same rules as codex-auth.
+public enum CodexHome {
+    public static func url(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+            ?? URL(fileURLWithPath: environment["HOME"] ?? NSHomeDirectory()).appendingPathComponent(".codex")
+    }
+}
+
 /// Apps opened from Finder get a minimal PATH, so the user's npm or nvm
 /// installation of codex-auth is only visible through their login shell.
 public enum ToolEnvironment {

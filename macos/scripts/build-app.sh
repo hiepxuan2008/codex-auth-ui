@@ -26,7 +26,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "$app"
+# macOS ties the Accessibility permission to the signature, and an ad hoc one
+# changes with every build. Set CODEX_AUTH_BAR_IDENTITY to a valid certificate to
+# keep the permission. It is not picked automatically, because macOS removes apps
+# signed with a revoked certificate as malware.
+codesign --force --sign "${CODEX_AUTH_BAR_IDENTITY:--}" "$app"
 echo "Built $PWD/$app"
 
 if [ "${1:-}" = "--install" ]; then
