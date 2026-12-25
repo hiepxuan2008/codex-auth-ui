@@ -189,17 +189,18 @@ See all your accounts, how much each has left, and switch between them from the 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/images/menu-bar-dark.png">
-  <img alt="Menu listing four accounts with the share left and reset time of their 5h, Weekly and Skydive limits" src="./docs/images/menu-bar-light.png" width="576">
+  <img alt="Menu listing four accounts with the share left and reset time of their 5h, Weekly and Skydive limits, and their next billing date" src="./docs/images/menu-bar-light.png" width="640">
 </picture>
 
 - **Compare limits at a glance:** see what is left of the 5-hour, weekly, and Skydive limits for every account, and how long until each resets. Anything below 10% turns red.
 - **Switch with one click:** pick an account, and ChatGPT closes and reopens signed in to it. You are asked first, because closing ChatGPT stops any running tasks.
 - **Add or delete accounts:** log in to a new account in your browser, or remove a saved one.
+- **Know when the next bill is due:** see when each account's paid period ends, which is when it renews unless you have cancelled.
 - **See exact reset times:** hold the pointer over an account.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/images/menu-bar-details-dark.png">
-  <img alt="Details of one account with the exact date and time each limit resets" src="./docs/images/menu-bar-details-light.png" width="576">
+  <img alt="Details of one account with the exact date and time each limit resets" src="./docs/images/menu-bar-details-light.png" width="640">
 </picture>
 
 The Skydive column appears only while an account has the free weekly Skydive allowance.

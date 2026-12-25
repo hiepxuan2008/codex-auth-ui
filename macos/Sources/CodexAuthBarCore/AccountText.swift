@@ -27,6 +27,36 @@ public extension Account {
     }
 }
 
+/// The end of the paid period. It is the next billing date only if the
+/// subscription renews, which the stored account data does not say.
+public struct BillingDate: Equatable, Sendable {
+    let date: Date
+    let remaining: Double
+
+    /// Nil when unknown or already past, which means the stored date is old.
+    public init?(_ account: Account, now: Date = Date()) {
+        guard let expires = account.planExpiresAt, expires > now.timeIntervalSince1970 else { return nil }
+        date = Date(timeIntervalSince1970: expires)
+        remaining = expires - now.timeIntervalSince1970
+    }
+
+    public func day(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        date.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated))
+    }
+
+    /// Whole days, which is precise enough for a bill.
+    public var countdown: String {
+        let days = Int(remaining / 86400)
+        return days > 0 ? "in \(days)d" : "in <1d"
+    }
+
+    public func description(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let style = Date.FormatStyle(locale: locale, timeZone: timeZone)
+            .weekday(.abbreviated).day().month(.abbreviated).year()
+        return "\(date.formatted(style)) (\(countdown)), unless cancelled"
+    }
+}
+
 /// What one limit shows: the share left, and when it resets.
 public struct UsageCell: Equatable, Sendable {
     public let percentLeft: Int?

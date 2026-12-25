@@ -8,6 +8,7 @@ public struct Account: Decodable, Equatable, Sendable {
     public let alias: String?
     public let accountName: String?
     public let plan: String?
+    public let planExpiresAt: Double?
     public let active: Bool
     public let usage: Usage?
 }

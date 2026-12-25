@@ -127,10 +127,12 @@ final class MenuController: NSObject, NSMenuDelegate {
                 title: account.title, detail: account.detail,
                 warning: account.usageUpdateFailed, enabled: activity == nil,
                 cells: [account.limit(minutes: 300), account.limit(minutes: 10080)]
-                    + (showsSkydive ? [skydive[account.accountKey]?.cell() ?? .unknown] : []))
+                    + (showsSkydive ? [skydive[account.accountKey]?.cell() ?? .unknown] : []),
+                billing: BillingDate(account))
         }
         let headings = ["5h", "Weekly"] + (showsSkydive ? ["Skydive"] : [])
-        let table = AccountTable(headings: headings, rows: rows)
+        let showsBilling = rows.contains { $0.billing != nil }
+        let table = AccountTable(headings: headings + (showsBilling ? ["Next bill"] : []), rows: rows)
         if !accounts.isEmpty {
             let header = add(to: menu, "Accounts", nil)
             header.isEnabled = false
@@ -143,6 +145,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             item.isEnabled = row.enabled
             item.attributedTitle = table.title(row)
             let limits = zip(headings, row.cells).map { "\($0): \($1.description())" }
+                + [row.billing.map { "Next bill: \($0.description())" }].compactMap { $0 }
             let warning = row.warning ? ["Usage could not be updated, so older numbers are shown."] : []
             item.toolTip = ([account.email, account.detail, ""] + limits + warning).joined(separator: "\n")
             item.setAccessibilityLabel(([item.title, row.detail] + limits + warning).joined(separator: ", "))

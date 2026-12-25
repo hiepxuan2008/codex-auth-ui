@@ -4,11 +4,12 @@ import XCTest
 
 final class AccountTextTests: XCTestCase {
     private func account(
-        email: String = "a@example.com", alias: String? = nil, name: String? = nil, usage: Usage? = nil
+        email: String = "a@example.com", alias: String? = nil, name: String? = nil, usage: Usage? = nil,
+        expires: Double? = nil
     ) -> Account {
         Account(
             accountKey: UUID().uuidString, email: email, alias: alias, accountName: name,
-            plan: "business_premium", active: false, usage: usage)
+            plan: "business_premium", planExpiresAt: expires, active: false, usage: usage)
     }
 
     func testTitlePrefersAliasAndDisambiguatesSharedEmail() {
@@ -22,6 +23,22 @@ final class AccountTextTests: XCTestCase {
     func testDetailShowsPlanAndWorkspace() {
         XCTAssertEqual(account(name: "Acme").detail, "Business Premium · Acme")
         XCTAssertEqual(account().detail, "Business Premium")
+    }
+
+    func testBillingDate() throws {
+        // 9 January 2027, 17:15 UTC
+        let expires = 1_799_514_900.0
+        func billing(_ secondsBefore: Double) -> BillingDate? {
+            BillingDate(account(expires: expires), now: Date(timeIntervalSince1970: expires - secondsBefore))
+        }
+        let (locale, utc) = (Locale(identifier: "en_GB"), TimeZone(identifier: "UTC")!)
+        let date = try XCTUnwrap(billing(15 * 86400 + 60))
+        XCTAssertEqual(date.day(locale: locale, timeZone: utc), "9 Jan")
+        XCTAssertEqual(date.countdown, "in 15d")
+        XCTAssertEqual(date.description(locale: locale, timeZone: utc), "Sat, 9 Jan 2027 (in 15d), unless cancelled")
+        XCTAssertEqual(billing(3600)?.countdown, "in <1d")
+        XCTAssertNil(billing(-1))
+        XCTAssertNil(BillingDate(account()))
     }
 
     func testLimitsAreFoundByWindowLength() {
@@ -124,7 +141,7 @@ final class SkydiveTests: XCTestCase {
                 .write(to: home.appendingPathComponent("accounts/\(name).auth.json"))
         }
         let accounts = ["user::a", "user::b", "user::missing"].map {
-            Account(accountKey: $0, email: "", alias: nil, accountName: nil, plan: nil, active: false, usage: nil)
+            Account(accountKey: $0, email: "", alias: nil, accountName: nil, plan: nil, planExpiresAt: nil, active: false, usage: nil)
         }
         let good = body(used: 10, resetsIn: 3600)
         let client = SkydiveClient(environment: ["CODEX_HOME": home.path]) { request in

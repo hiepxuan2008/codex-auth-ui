@@ -17,6 +17,10 @@ swift test --package-path macos       # run the tests
 - Each account shows the share left of its 5-hour and weekly limits and the time
   until each resets. Limits with other window lengths are not shown. The Skydive
   column appears only while at least one account has a trial allowance.
+- The next bill is `plan_expires_at` from the JSON API: the end of the paid period in
+  the stored login. It does not say whether the subscription renews or what it costs,
+  and it only updates when the account's login is refreshed. A date in the past is
+  not shown. For Business accounts it is the workspace's billing date.
 - Pointing at an account shows its details, including exact reset dates and times.
 - An account whose usage could not be updated is marked and keeps its older numbers.
 - Selecting an account asks for confirmation when ChatGPT is running, waits for

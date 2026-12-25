@@ -7,6 +7,8 @@ struct AccountRow {
     let warning: Bool
     let enabled: Bool
     let cells: [UsageCell]
+    /// Shown in a last column without a bar.
+    let billing: BillingDate?
 }
 
 /// Lays accounts out in columns inside ordinary menu items. Tab stops and
@@ -55,6 +57,10 @@ struct AccountTable {
             bars.append(Self.text("\t", Self.detailFont, primary))
             bars.append(Self.bar(cell, color: cell.isLow ? low : secondary))
             bottom.append(Self.text("\t" + cell.detail, Self.detailFont, secondary))
+        }
+        if let billing = row.billing {
+            top.append(Self.text("\t" + billing.day(), Self.numberFont, primary))
+            bottom.append(Self.text("\t" + billing.countdown, Self.detailFont, secondary))
         }
         top.append(Self.text("\n", Self.titleFont, primary))
         bars.append(Self.text("\n", Self.detailFont, primary))
