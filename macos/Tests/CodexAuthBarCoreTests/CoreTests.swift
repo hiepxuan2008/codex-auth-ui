@@ -304,16 +304,23 @@ final class ActivatorTests: XCTestCase {
     final class Log: @unchecked Sendable { var events: [String] = [] }
 
     final class FakeApp: DesktopApp {
+        var name = "ChatGPT"
+        var launchFails = false
+        private var prefix: String { name == "ChatGPT" ? "" : "Skydive " }
         var isRunning = true
         var quitsPolitely = true
         let log: Log
         init(_ log: Log) { self.log = log }
         func quit(force: Bool) async -> Bool {
-            log.events.append(force ? "force" : "quit")
+            log.events.append(prefix + (force ? "force" : "quit"))
             if quitsPolitely || force { isRunning = false }
             return !isRunning
         }
-        func launch() async throws { log.events.append("launch"); isRunning = true }
+        func launch() async throws {
+            log.events.append(prefix + "launch")
+            if launchFails { throw CodexAuthError.failed("Launch failed") }
+            isRunning = true
+        }
     }
 
     struct FakeAccounts: AccountSwitching {
@@ -327,14 +334,22 @@ final class ActivatorTests: XCTestCase {
     }
 
     private func activate(
-        _ configure: (FakeApp) -> Void = { _ in }, fails: Bool = false, stuck: StuckAppChoice = .cancel
+        _ configure: (FakeApp) -> Void = { _ in }, companion: ((FakeApp) -> Void)? = nil,
+        fails: Bool = false, stuck: StuckAppChoice = .cancel
     ) async -> (events: [String], result: Result<Bool, Error>) {
         let log = Log()
         let app = FakeApp(log)
         configure(app)
-        let activator = AccountActivator(app: app, accounts: FakeAccounts(log: log, fails: fails))
+        let skydive = companion.map { setup in
+            let other = FakeApp(log)
+            other.name = "Skydive"
+            setup(other)
+            return other
+        }
+        let activator = AccountActivator(app: app, companion: skydive,
+            accounts: FakeAccounts(log: log, fails: fails))
         do {
-            let done = try await activator.activate("k", whenStuck: { stuck }, onWarning: { _ in })
+            let done = try await activator.activate("k", whenStuck: { _ in stuck }, onWarning: { _ in })
             return (log.events, .success(done))
         } catch {
             return (log.events, .failure(error))
@@ -344,6 +359,35 @@ final class ActivatorTests: XCTestCase {
     func testQuitsBeforeSwitchingThenLaunches() async {
         let run = await activate()
         XCTAssertEqual(run.events, ["quit", "switch k", "launch"])
+    }
+
+    func testRestartsBothAppsAroundOneSwitch() async throws {
+        let run = await activate(companion: { _ in })
+        XCTAssertEqual(run.events, ["Skydive quit", "quit", "switch k", "Skydive launch", "launch"])
+        XCTAssertTrue(try run.result.get())
+    }
+
+    func testOpensClosedSkydiveAfterSwitch() async {
+        let run = await activate(companion: { $0.isRunning = false })
+        XCTAssertEqual(run.events, ["quit", "switch k", "Skydive launch", "launch"])
+    }
+
+    func testCancelRestoresAlreadyClosedSkydive() async throws {
+        let run = await activate({ $0.quitsPolitely = false }, companion: { _ in })
+        XCTAssertEqual(run.events, ["Skydive quit", "quit", "Skydive launch"])
+        XCTAssertFalse(try run.result.get())
+    }
+
+    func testFailedSwitchRestoresOnlyRunningSkydive() async {
+        let run = await activate({ $0.isRunning = false }, companion: { _ in }, fails: true)
+        XCTAssertEqual(run.events, ["Skydive quit", "switch k", "Skydive launch"])
+        XCTAssertThrowsError(try run.result.get())
+    }
+
+    func testFailedSkydiveLaunchStillOpensChatGPT() async {
+        let run = await activate(companion: { $0.launchFails = true })
+        XCTAssertEqual(run.events.suffix(2), ["Skydive launch", "launch"])
+        XCTAssertThrowsError(try run.result.get()) { XCTAssertTrue($0.localizedDescription.contains("Skydive")) }
     }
 
     func testClosedAppIsOpened() async {

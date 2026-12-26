@@ -3,27 +3,21 @@ import CodexAuthBarCore
 
 /// The ChatGPT desktop app, which ships under the Codex bundle identifier.
 @MainActor
-final class ChatGPTApp: DesktopApp {
-    /// The override lets the switch flow be tested against a stand-in app.
-    private let bundleIdentifier =
-        ProcessInfo.processInfo.environment["CODEX_AUTH_BAR_TARGET_BUNDLE_ID"] ?? "com.openai.codex"
-
-    /// Remembered so the same copy is reopened if several are installed.
-    private var lastURL: URL?
-
-    private var instances: [NSRunningApplication] {
-        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
-            .filter { !$0.isTerminated }
+final class ChatGPTApp: MacApp {
+    init() {
+        let target = ProcessInfo.processInfo.environment["CODEX_AUTH_BAR_TARGET_BUNDLE_ID"]
+        super.init(name: "ChatGPT", bundleIdentifier: target ?? "com.openai.codex")
     }
 
-    private var url: URL? {
-        instances.first?.bundleURL ?? lastURL
-            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
+    var skydiveApp: MacApp? {
+        // A stand-in target must never restart the user's real apps.
+        guard ProcessInfo.processInfo.environment["CODEX_AUTH_BAR_TARGET_BUNDLE_ID"] == nil else {
+            return nil
+        }
+        let app = MacApp(name: "Skydive", bundleIdentifier: "com.openai.sky.dive",
+            bundledURL: url?.appendingPathComponent("Contents/Resources/Skydive.app"))
+        return app.url == nil ? nil : app
     }
-
-    var isRunning: Bool { !instances.isEmpty }
-
-    var running: NSRunningApplication? { instances.first }
 
     /// Opens a link in this app, whichever app is registered for its scheme.
     func open(_ link: URL) async throws {
@@ -36,6 +30,38 @@ final class ChatGPTApp: DesktopApp {
     var bundledCodexDirectory: String? {
         url?.appendingPathComponent("Contents/Resources/codex-cli/bin").path
     }
+}
+
+@MainActor
+class MacApp: DesktopApp {
+    let name: String
+    private let bundleIdentifier: String
+    private let bundledURL: URL?
+
+    init(name: String, bundleIdentifier: String, bundledURL: URL? = nil) {
+        self.name = name
+        self.bundleIdentifier = bundleIdentifier
+        self.bundledURL = bundledURL.flatMap {
+            Bundle(url: $0)?.bundleIdentifier == bundleIdentifier ? $0 : nil
+        }
+    }
+
+    /// Remembered so the same copy is reopened if several are installed.
+    private var lastURL: URL?
+
+    private var instances: [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+            .filter { !$0.isTerminated }
+    }
+
+    fileprivate var url: URL? {
+        instances.first?.bundleURL ?? lastURL ?? bundledURL
+            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
+    }
+
+    var isRunning: Bool { !instances.isEmpty }
+
+    var running: NSRunningApplication? { instances.first }
 
     func quit(force: Bool) async -> Bool {
         lastURL = url
@@ -56,7 +82,7 @@ final class ChatGPTApp: DesktopApp {
 
     func launch() async throws {
         guard let url else {
-            throw CodexAuthError.failed("The account is active, but the ChatGPT app was not found.")
+            throw CodexAuthError.failed("The account is active, but the \(name) app was not found.")
         }
         do {
             try await NSWorkspace.shared.openApplication(at: url, configuration: .init())

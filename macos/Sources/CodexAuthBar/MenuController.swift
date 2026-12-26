@@ -36,7 +36,7 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     override init() {
         client = CodexAuthClient(bundledCodex: chatGPT.bundledCodexDirectory)
-        activator = AccountActivator(app: chatGPT, accounts: client)
+        activator = AccountActivator(app: chatGPT, companion: chatGPT.skydiveApp, accounts: client)
         super.init()
         menu.delegate = self
         menu.autoenablesItems = false
@@ -120,7 +120,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         let auto = add(to: menu, "Switch Automatically When Out of Quota", #selector(toggleAutoSwitch))
         auto.state = watcher == nil ? .off : .on
-        auto.toolTip = "Restarts ChatGPT on the account with the most left, then continues the stopped tasks"
+        auto.toolTip = "Restarts \(activator.appNames) on the account with the most left, then continues the stopped tasks"
 
         menu.addItem(.separator())
         if isRefreshing {
@@ -130,7 +130,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
         let quit = add(to: menu, "Quit Codex Accounts", #selector(quitSelf))
         quit.keyEquivalent = "q"
-        // Quitting halfway through a switch would leave ChatGPT closed.
+        // Quitting halfway through a switch would leave the apps closed.
         quit.isEnabled = activity == nil || login != nil
     }
 
@@ -187,9 +187,9 @@ final class MenuController: NSObject, NSMenuDelegate {
     @objc private func selectAccount(_ sender: NSMenuItem) {
         guard let account = sender.representedObject as? Account else { return }
         let name = account.title(among: accounts)
-        if chatGPT.isRunning {
-            let title = account.active ? "Restart ChatGPT?" : "Switch to \(name)?"
-            guard confirm(title, "ChatGPT will close and reopen. Any running tasks will stop.",
+        if activator.isRunning {
+            let title = account.active ? "Restart \(activator.appNames)?" : "Switch to \(name)?"
+            guard confirm(title, "This will restart \(activator.appNames). Any running tasks will stop.",
                 button: account.active ? "Restart" : "Switch")
             else { return }
         }
@@ -268,9 +268,9 @@ final class MenuController: NSObject, NSMenuDelegate {
     private func activate(_ accountKey: String) async throws -> Bool {
         try await activator.activate(
             accountKey,
-            whenStuck: {
+            whenStuck: { name in
                 switch self.alert(
-                    "ChatGPT is still open", "It may be waiting for you to confirm quitting.",
+                    "\(name) is still open", "It may be waiting for you to confirm quitting.",
                     buttons: ["Keep Waiting", "Force Quit", "Cancel"])
                 {
                 case .alertFirstButtonReturn: return .wait
@@ -283,11 +283,11 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     /// The running app keeps the old account until it restarts.
     private func offerRestart(_ title: String, _ accountKey: String) async throws {
-        guard chatGPT.isRunning else { return }
-        guard confirm(title, "Restart ChatGPT to use this account. Any running tasks will stop.",
-            button: "Restart ChatGPT", cancel: "Later")
+        guard activator.isRunning else { return }
+        guard confirm(title, "Restart \(activator.appNames) to use this account. Any running tasks will stop.",
+            button: "Restart", cancel: "Later")
         else { return }
-        activity = "Restarting ChatGPT…"
+        activity = "Restarting \(activator.appNames)…"
         render()
         try await activate(accountKey)
     }
@@ -301,7 +301,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             guard confirm(
                 "Switch automatically when out of quota?",
                 """
-                When ChatGPT stops a task because the quota ran out, it restarts on another account and \
+                When ChatGPT stops a task because the quota ran out, Codex Accounts restarts \(activator.appNames) on another account and \
                 "\(TaskResumer.message)" is sent to that task. Any other running tasks will stop. You get 10 \
                 seconds to cancel each time.
 
@@ -415,7 +415,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         var seconds = 10
         let update = {
-            alert.informativeText = "ChatGPT restarts in \(seconds) seconds. Any running tasks will stop."
+            alert.informativeText = "Restarting \(self.activator.appNames) in \(seconds) seconds. Any running tasks will stop."
         }
         update()
         let timer = Timer(timeInterval: 1, repeats: true) { _ in

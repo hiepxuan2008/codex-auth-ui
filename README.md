@@ -193,7 +193,7 @@ See all your accounts, how much each has left, and switch between them from the 
 </picture>
 
 - **Compare limits at a glance:** see what is left of the 5-hour, weekly, and Skydive limits for every account, and how long until each resets. Anything below 10% turns red.
-- **Switch with one click:** pick an account, and ChatGPT closes and reopens signed in to it. You are asked first, because closing ChatGPT stops any running tasks.
+- **Switch with one click:** pick an account to open ChatGPT and Skydive (if installed) with that account. If either app is running, you’re asked before restarting because running tasks will stop.
 - **Add or delete accounts:** log in to a new account in your browser, or remove a saved one.
 - **Know when the next bill is due:** see when each account's paid period ends, which is when it renews unless you have cancelled.
 - **Switch automatically (optional):** when ChatGPT stops a task because the quota ran out, move to the account with the most left and continue the task. Off by default.

@@ -23,16 +23,17 @@ swift test --package-path macos       # run the tests
   not shown. For Business accounts it is the workspace's billing date.
 - Pointing at an account shows its details, including exact reset dates and times.
 - An account whose usage could not be updated is marked and keeps its older numbers.
-- Selecting an account asks for confirmation when ChatGPT is running, waits for
-  ChatGPT to quit, switches the account, then opens ChatGPT again. ChatGPT must be
-  gone before the switch because it can still write tokens for the old account to
-  `auth.json`.
-- If ChatGPT does not quit, the user can keep waiting, force quit, or cancel.
-  Cancelling leaves the account unchanged. If the switch fails, ChatGPT is reopened.
+- Selecting an account asks for confirmation if ChatGPT or Skydive is running.
+  Both must quit before the switch so old tokens cannot overwrite the new login.
+  A successful switch opens Skydive when available, then ChatGPT, even if either
+  was closed. This also applies to automatic switches.
+- If either app does not quit, the user can keep waiting, force quit that app,
+  or cancel. Cancelling leaves the account unchanged. On cancellation or switch
+  failure, Codex Accounts tries to reopen only apps that were running beforehand.
 - Login runs `codex-auth login` and can be cancelled. The new account becomes
-  active, so the app then offers to restart ChatGPT.
+  active, so the app then offers to restart both apps.
 - Deleting an account always asks for confirmation. Deleting the active account
-  makes another one active, so the app then offers to restart ChatGPT.
+  makes another one active, so the app then offers to restart both apps.
 - Account actions are unavailable while another operation is running, because
   `codex-auth` commands must not overlap.
 
