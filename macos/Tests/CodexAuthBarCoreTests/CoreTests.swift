@@ -303,7 +303,12 @@ final class CommandRunnerTests: XCTestCase {
 final class ActivatorTests: XCTestCase {
     final class Log: @unchecked Sendable { var events: [String] = [] }
 
-    final class FakeApp: DesktopApp {
+    final class FakeApp: SignInApp {
+        var signInFails = false
+        func waitForSignIn() async throws {
+            log.events.append("signed in")
+            if signInFails { throw CodexAuthError.failed("Sign-in timed out") }
+        }
         var name = "ChatGPT"
         var launchFails = false
         private var prefix: String { name == "ChatGPT" ? "" : "Skydive " }
@@ -335,7 +340,7 @@ final class ActivatorTests: XCTestCase {
 
     private func activate(
         _ configure: (FakeApp) -> Void = { _ in }, companion: ((FakeApp) -> Void)? = nil,
-        fails: Bool = false, stuck: StuckAppChoice = .cancel
+        fails: Bool = false, helperFails: Bool = false, stuck: StuckAppChoice = .cancel
     ) async -> (events: [String], result: Result<Bool, Error>) {
         let log = Log()
         let app = FakeApp(log)
@@ -347,9 +352,12 @@ final class ActivatorTests: XCTestCase {
             return other
         }
         let activator = AccountActivator(app: app, companion: skydive,
-            accounts: FakeAccounts(log: log, fails: fails))
+            accounts: FakeAccounts(log: log, fails: fails)) {
+                log.events.append("helper")
+                if helperFails { throw CodexAuthError.failed("Helper failed") }
+            }
         do {
-            let done = try await activator.activate("k", whenStuck: { _ in stuck }, onWarning: { _ in })
+            let done = try await activator.activate("k", whenStuck: { _ in stuck }, onWarning: { _ in log.events.append("warning") })
             return (log.events, .success(done))
         } catch {
             return (log.events, .failure(error))
@@ -363,13 +371,13 @@ final class ActivatorTests: XCTestCase {
 
     func testRestartsBothAppsAroundOneSwitch() async throws {
         let run = await activate(companion: { _ in })
-        XCTAssertEqual(run.events, ["Skydive quit", "quit", "switch k", "Skydive launch", "launch"])
+        XCTAssertEqual(run.events, ["Skydive quit", "quit", "switch k", "launch", "signed in", "helper", "Skydive launch"])
         XCTAssertTrue(try run.result.get())
     }
 
     func testOpensClosedSkydiveAfterSwitch() async {
         let run = await activate(companion: { $0.isRunning = false })
-        XCTAssertEqual(run.events, ["quit", "switch k", "Skydive launch", "launch"])
+        XCTAssertEqual(run.events, ["quit", "switch k", "launch", "signed in", "helper", "Skydive launch"])
     }
 
     func testCancelRestoresAlreadyClosedSkydive() async throws {
@@ -386,8 +394,23 @@ final class ActivatorTests: XCTestCase {
 
     func testFailedSkydiveLaunchStillOpensChatGPT() async {
         let run = await activate(companion: { $0.launchFails = true })
-        XCTAssertEqual(run.events.suffix(2), ["Skydive launch", "launch"])
-        XCTAssertThrowsError(try run.result.get()) { XCTAssertTrue($0.localizedDescription.contains("Skydive")) }
+        XCTAssertEqual(run.events.suffix(2), ["Skydive launch", "warning"])
+    }
+
+    func testSignInTimeoutLeavesSkydiveClosed() async {
+        let run = await activate({ $0.signInFails = true }, companion: { _ in })
+        XCTAssertEqual(run.events, ["Skydive quit", "quit", "switch k", "launch", "signed in", "warning"])
+    }
+
+    func testHelperFailureLeavesSkydiveClosed() async {
+        let run = await activate(companion: { _ in }, helperFails: true)
+        XCTAssertEqual(run.events, ["Skydive quit", "quit", "switch k", "launch", "signed in", "helper", "warning"])
+    }
+
+    func testChatGPTLaunchFailureStopsSequence() async {
+        let run = await activate({ $0.launchFails = true }, companion: { _ in })
+        XCTAssertEqual(run.events, ["Skydive quit", "quit", "switch k", "launch"])
+        XCTAssertThrowsError(try run.result.get())
     }
 
     func testClosedAppIsOpened() async {
@@ -410,5 +433,29 @@ final class ActivatorTests: XCTestCase {
         let run = await activate(fails: true)
         XCTAssertEqual(run.events, ["quit", "switch k", "launch"])
         XCTAssertThrowsError(try run.result.get())
+    }
+}
+
+final class ChatGPTSignInTests: XCTestCase {
+    func testRequiresFreshSuccessfulLookupFromNewProcess() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("2026/12/26")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("codex-desktop-test-123-t0-i1-0.log")
+        let start = ISO8601DateFormatter().date(from: "2026-12-26T16:55:14Z")!
+        func ready(_ pid: Int32 = 123) -> Bool {
+            ChatGPTSignIn.confirmed(logs: root, pid: pid, since: start, now: start.addingTimeInterval(20))
+        }
+        let line = "2026-12-26T16:55:23.779Z info [chatgpt-account-lookup] completed authenticatedAccountPresent=true authMethod=chatgpt result=succeeded"
+        for invalid in [line.replacingOccurrences(of: "23.779", with: "11.779"),
+                        line.replacingOccurrences(of: "true", with: "false"),
+                        line.replacingOccurrences(of: "succeeded", with: "failed")] {
+            try Data(invalid.utf8).write(to: file)
+            XCTAssertFalse(ready())
+        }
+        try Data(line.utf8).write(to: file)
+        XCTAssertFalse(ready(23))
+        XCTAssertTrue(ready())
     }
 }

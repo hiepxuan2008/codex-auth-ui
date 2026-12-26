@@ -25,8 +25,12 @@ swift test --package-path macos       # run the tests
 - An account whose usage could not be updated is marked and keeps its older numbers.
 - Selecting an account asks for confirmation if ChatGPT or Skydive is running.
   Both must quit before the switch so old tokens cannot overwrite the new login.
-  A successful switch opens Skydive when available, then ChatGPT, even if either
-  was closed. This also applies to automatic switches.
+  A successful switch opens ChatGPT first. If Skydive is installed, Codex
+  Accounts waits up to one minute for the new ChatGPT process to log a successful
+  authenticated account lookup, then restarts SkydiveHelper and verifies the
+  replacement process before opening Skydive. If sign-in or the helper restart
+  cannot be confirmed, the account stays switched and a warning explains why
+  Skydive was skipped. This also applies to automatic switches.
 - If either app does not quit, the user can keep waiting, force quit that app,
   or cancel. Cancelling leaves the account unchanged. On cancellation or switch
   failure, Codex Accounts tries to reopen only apps that were running beforehand.

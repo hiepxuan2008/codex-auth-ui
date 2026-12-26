@@ -36,7 +36,8 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     override init() {
         client = CodexAuthClient(bundledCodex: chatGPT.bundledCodexDirectory)
-        activator = AccountActivator(app: chatGPT, companion: chatGPT.skydiveApp, accounts: client)
+        activator = AccountActivator(app: chatGPT, companion: chatGPT.skydiveApp, accounts: client,
+            restartHelper: { try await ChatGPTApp.restartSkydiveHelper() })
         super.init()
         menu.delegate = self
         menu.autoenablesItems = false

@@ -3,7 +3,7 @@ import CodexAuthBarCore
 
 /// The ChatGPT desktop app, which ships under the Codex bundle identifier.
 @MainActor
-final class ChatGPTApp: MacApp {
+final class ChatGPTApp: MacApp, SignInApp {
     init() {
         let target = ProcessInfo.processInfo.environment["CODEX_AUTH_BAR_TARGET_BUNDLE_ID"]
         super.init(name: "ChatGPT", bundleIdentifier: target ?? "com.openai.codex")
@@ -17,6 +17,49 @@ final class ChatGPTApp: MacApp {
         let app = MacApp(name: "Skydive", bundleIdentifier: "com.openai.sky.dive",
             bundledURL: url?.appendingPathComponent("Contents/Resources/Skydive.app"))
         return app.url == nil ? nil : app
+    }
+
+    func waitForSignIn() async throws {
+        let logs = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/com.openai.codex")
+        let deadline = ContinuousClock.now + .seconds(60)
+        while ContinuousClock.now < deadline {
+            if let app = running, app.isFinishedLaunching, let launch = app.launchDate,
+               await Self.confirmed(logs: logs, pid: app.processIdentifier, since: launch),
+               !app.isTerminated { return }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        throw CodexAuthError.failed("Could not confirm ChatGPT sign-in within a minute. Check your login and retry.")
+    }
+
+    private nonisolated static func confirmed(logs: URL, pid: Int32, since launch: Date) async -> Bool {
+        ChatGPTSignIn.confirmed(logs: logs, pid: pid, since: launch)
+    }
+
+    static func restartSkydiveHelper() async throws {
+        let service = "gui/\(getuid())/com.openai.sky.dive.agent"
+        func run(_ arguments: [String]) async throws -> CommandResult {
+            try await CommandRunner.run("/bin/launchctl", arguments + [service],
+                environment: ProcessInfo.processInfo.environment, timeout: 15)
+        }
+        func currentPID() async throws -> Int32? {
+            let result = try await run(["print"])
+            let lines = String(decoding: result.stdout, as: UTF8.self).split(separator: "\n")
+            let prefix = "\tpid = "
+            guard let field = lines.first(where: { $0.hasPrefix(prefix) }) else { return nil }
+            return Int32(field.dropFirst(prefix.count))
+        }
+
+        let oldPID = try await currentPID()
+        let result = try await run(["kickstart", "-k"])
+        guard result.status == 0 else {
+            throw CodexAuthError.failed("Could not restart SkydiveHelper. \(result.stderr)")
+        }
+        for _ in 0..<40 {
+            try await Task.sleep(for: .milliseconds(250))
+            if let pid = try await currentPID(), pid > 0, pid != oldPID, kill(pid, 0) == 0 { return }
+        }
+        throw CodexAuthError.failed("Timed out waiting for SkydiveHelper to restart.")
     }
 
     /// Opens a link in this app, whichever app is registered for its scheme.

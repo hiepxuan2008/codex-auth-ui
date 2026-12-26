@@ -13,14 +13,23 @@ public enum StuckAppChoice: Sendable {
     case wait, forceQuit, cancel
 }
 
-/// Opens the primary app last so it has focus for task resumption.
+public protocol SignInApp: DesktopApp {
+    func waitForSignIn() async throws
+}
+
 @MainActor
 public final class AccountActivator {
-    private let apps: [DesktopApp]
+    private let primary: SignInApp
+    private let companion: DesktopApp?
+    private let restartHelper: () async throws -> Void
+    private var apps: [DesktopApp] { [companion, primary].compactMap { $0 } }
     private let accounts: AccountSwitching
 
-    public init(app: DesktopApp, companion: DesktopApp? = nil, accounts: AccountSwitching) {
-        self.apps = [companion, app].compactMap { $0 }
+    public init(app: SignInApp, companion: DesktopApp?, accounts: AccountSwitching,
+                restartHelper: @escaping () async throws -> Void) {
+        self.primary = app
+        self.companion = companion
+        self.restartHelper = restartHelper
         self.accounts = accounts
     }
 
@@ -28,7 +37,7 @@ public final class AccountActivator {
     public var appNames: String { apps.reversed().map(\.name).joined(separator: " and ") }
 
     private func restore(_ previouslyRunning: [DesktopApp]) async {
-        for app in previouslyRunning where !app.isRunning { try? await app.launch() }
+        for app in previouslyRunning.reversed() where !app.isRunning { try? await app.launch() }
     }
 
     /// Returns false if the user gave up while the app refused to quit, in
@@ -64,15 +73,21 @@ public final class AccountActivator {
             throw error
         }
 
-        var failures: [String] = []
-        for app in apps {
-            do { try await app.launch() }
-            catch { failures.append("\(app.name): \(error.localizedDescription)") }
+        do {
+            try await primary.launch()
+        } catch {
+            throw CodexAuthError.failed("The account switched, but ChatGPT could not open. \(error.localizedDescription)")
+        }
+        if let companion {
+            do {
+                try await primary.waitForSignIn()
+                try await restartHelper()
+                try await companion.launch()
+            } catch {
+                onWarning("Could not restart Skydive. \(error.localizedDescription)")
+            }
         }
         if let warning { onWarning(warning) }
-        if !failures.isEmpty {
-            throw CodexAuthError.failed("The account switched, but launch failed.\n" + failures.joined(separator: "\n"))
-        }
         return true
     }
 }
